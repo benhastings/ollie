@@ -1,0 +1,394 @@
+# ==============================================================================
+# Common Helm Chart — Default Values
+#
+# All five observability stack applications consume this chart:
+#   grafana | clickhouse | victoriametrics | tempo | otel-collector
+#
+# Values hierarchy (lowest → highest precedence):
+#   1. This file (helm-templates/common/values.yaml)
+#   2. cluster-nodes/<app>/values.yaml        — app-specific overrides
+#   3. cluster-configs/<env>/values-override.yaml — environment overrides
+#
+# Rules:
+#   - Only override a value in cluster-nodes/<app>/values.yaml if it
+#     differs from the default here.
+#   - Never put secrets inline — use secretRef patterns and pre-create
+#     the required Kubernetes Secrets.
+# ==============================================================================
+
+# -- Chart name overrides (rarely needed)
+nameOverride: ""
+fullnameOverride: ""
+
+# ==============================================================================
+# Global settings — applied to every resource in the release
+# ==============================================================================
+global:
+  # Kubernetes namespace for all resources. Must be pre-created.
+  # Override at the env level via cluster-configs/<env>/values-override.yaml.
+  namespace: "observability"
+
+  # Extra labels merged onto every resource.
+  labels: {}
+  #  team: platform
+  #  cost-center: infra
+
+  # Extra annotations merged onto every resource.
+  annotations: {}
+
+# ==============================================================================
+# Image
+# ==============================================================================
+image:
+  # Container image repository. Required — set in cluster-nodes/<app>/values.yaml.
+  repository: ""
+
+  # Image tag. Pin to an explicit version in production.
+  tag: "latest"
+
+  # Image pull policy: Always | IfNotPresent | Never
+  pullPolicy: IfNotPresent
+
+# List of image pull secret names (pre-created in the target namespace).
+imagePullSecrets: []
+# - name: my-registry-secret
+
+# ==============================================================================
+# Replica count and update strategy
+# ==============================================================================
+replicaCount: 1
+
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    # Maximum number of pods that can be scheduled above desired count.
+    maxSurge: 1
+    # Maximum number of pods that can be unavailable during an update.
+    maxUnavailable: 0
+
+# ==============================================================================
+# Service account
+# ==============================================================================
+serviceAccount:
+  # Whether to create a dedicated ServiceAccount for this release.
+  create: true
+
+  # Name of the ServiceAccount. Defaults to the release fullname when empty.
+  name: ""
+
+  # Annotations on the ServiceAccount — useful for IRSA / Workload Identity.
+  annotations: {}
+  #  eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/my-role
+
+# ==============================================================================
+# Service
+# ==============================================================================
+service:
+  # Service type: ClusterIP | NodePort | LoadBalancer
+  type: ClusterIP
+
+  # Port exposed on the Service.
+  port: 80
+
+  # Port the container listens on.
+  targetPort: 80
+
+  # Additional named ports. Each entry is a full Kubernetes port object.
+  extraPorts: []
+  # - name: grpc
+  #   port: 4317
+  #   targetPort: 4317
+  #   protocol: TCP
+
+  # Annotations on the Service (e.g. for AWS NLB, GCP ILB).
+  annotations: {}
+
+# ==============================================================================
+# Ingress
+# ==============================================================================
+ingress:
+  enabled: false
+
+  # IngressClass name (e.g. nginx, traefik, alb).
+  className: ""
+
+  # Annotations on the Ingress resource.
+  annotations: {}
+  #  nginx.ingress.kubernetes.io/rewrite-target: /
+  #  cert-manager.io/cluster-issuer: letsencrypt-prod
+
+  # List of ingress host rules.
+  hosts: []
+  # - host: app.example.com
+  #   paths:
+  #     - path: /
+  #       pathType: Prefix
+
+  # TLS configuration. Secrets must be pre-created (or managed by cert-manager).
+  tls: []
+  # - secretName: app-tls
+  #   hosts:
+  #     - app.example.com
+
+# ==============================================================================
+# Resource requests and limits
+# These are deliberately conservative defaults. Override per-app and per-env.
+# ==============================================================================
+resources:
+  requests:
+    cpu: "100m"
+    memory: "128Mi"
+  limits:
+    cpu: "500m"
+    memory: "512Mi"
+
+# ==============================================================================
+# ConfigMap
+# For generic apps, place arbitrary data here.
+# For otel-collector, leave data empty — the config is auto-generated from
+# the otelCollector section below.
+# ==============================================================================
+configMap:
+  enabled: false
+  data: {}
+  #  my-config.yaml: |
+  #    key: value
+
+# ==============================================================================
+# Environment variables
+# ==============================================================================
+# Simple key=value environment variables injected into the container.
+env: {}
+# MY_VAR: "value"
+
+# Mount entire Secrets or ConfigMaps as environment variable sources.
+# Pre-create the referenced Kubernetes objects.
+envFrom: []
+# - secretRef:
+#     name: app-secrets
+# - configMapRef:
+#     name: app-config
+
+# ==============================================================================
+# Volumes and volume mounts
+# For persistence, prefer the persistence section below.
+# Use volumes/volumeMounts for arbitrary extra mounts (e.g. TLS certs, configs).
+# ==============================================================================
+volumes: []
+volumeMounts: []
+
+# ==============================================================================
+# Persistence (PersistentVolumeClaim)
+# ==============================================================================
+persistence:
+  # Whether to create and mount a PVC.
+  enabled: false
+
+  # StorageClass name. Empty string uses the cluster default.
+  storageClass: ""
+
+  # Access mode: ReadWriteOnce | ReadWriteMany | ReadOnlyMany
+  accessMode: ReadWriteOnce
+
+  # Requested storage size.
+  size: "10Gi"
+
+  # Path inside the container where the PVC is mounted.
+  mountPath: "/data"
+
+  # Use an existing PVC instead of creating one.
+  existingClaim: ""
+
+  # Extra annotations on the PVC (e.g. for backup policies).
+  annotations: {}
+
+# ==============================================================================
+# Pod configuration
+# ==============================================================================
+podAnnotations: {}
+podLabels: {}
+
+# Pod-level security context (applied to all containers in the pod).
+podSecurityContext: {}
+# fsGroup: 2000
+
+# Container-level security context.
+securityContext: {}
+# runAsNonRoot: true
+# runAsUser: 1000
+# readOnlyRootFilesystem: true
+# allowPrivilegeEscalation: false
+
+# Node selector for pod scheduling.
+nodeSelector: {}
+
+# Tolerations for tainted nodes.
+tolerations: []
+
+# Affinity rules for advanced pod scheduling.
+affinity: {}
+
+# ==============================================================================
+# Health probes
+# ==============================================================================
+livenessProbe: {}
+# httpGet:
+#   path: /healthz
+#   port: http
+# initialDelaySeconds: 30
+# periodSeconds: 10
+# timeoutSeconds: 5
+# failureThreshold: 3
+
+readinessProbe: {}
+# httpGet:
+#   path: /ready
+#   port: http
+# initialDelaySeconds: 5
+# periodSeconds: 5
+# timeoutSeconds: 3
+# failureThreshold: 3
+
+# ==============================================================================
+# OpenTelemetry Collector configuration
+#
+# Only relevant when deploying the otel-collector application.
+# Set otelCollector.enabled: true in cluster-nodes/otel-collector/values.yaml.
+#
+# The collector config (receivers / processors / exporters / service) is
+# auto-generated into a ConfigMap. Pipelines are auto-derived from
+# enabled exporters unless explicitly overridden.
+#
+# Auth / credentials:
+#   - Never set bearer tokens or passwords inline.
+#   - Use <field>SecretRef to name a pre-created Kubernetes Secret.
+#   - The Secret key names required per exporter are documented below.
+# ==============================================================================
+otelCollector:
+  # Must be true for the ConfigMap auto-generation and collector-specific
+  # deployment config to activate.
+  enabled: false
+
+  # ---------------------------------------------------------------------------
+  # Receivers — how the collector ingests telemetry
+  # ---------------------------------------------------------------------------
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: "0.0.0.0:4317"
+        http:
+          endpoint: "0.0.0.0:4318"
+
+  # ---------------------------------------------------------------------------
+  # Processors — transformations applied between receivers and exporters
+  # ---------------------------------------------------------------------------
+  processors:
+    batch:
+      timeout: 10s
+      send_batch_size: 1024
+    memory_limiter:
+      check_interval: 1s
+      limit_mib: 512
+      spike_limit_mib: 128
+
+  # ---------------------------------------------------------------------------
+  # Exporters — where telemetry is sent
+  # Each exporter can be independently enabled/disabled.
+  # Enabled exporters are automatically wired into the appropriate pipeline.
+  # ---------------------------------------------------------------------------
+  exporters:
+
+    # Internal VictoriaMetrics — metrics (remoteWrite)
+    victoriametrics:
+      enabled: true
+      endpoint: "http://victoriametrics:8428/api/v1/write"
+
+    # External / third-party VictoriaMetrics — metrics (remoteWrite)
+    # Required Secret (bearerTokenSecretRef): key "token"
+    victoriametricsExternal:
+      enabled: false
+      endpoint: ""
+      auth:
+        # Name of a pre-created Secret containing key: token
+        bearerTokenSecretRef: ""
+
+    # AWS CloudWatch — logs
+    awsCloudwatch:
+      enabled: false
+      region: "us-east-1"
+      namespace: "observability"
+      log_group_name: "/observability/logs"
+      log_stream_name: "otel-stream"
+      # IAM credentials via serviceAccount.annotations (IRSA) — no inline secrets.
+
+    # AWS AMP (Amazon Managed Prometheus) — metrics (remoteWrite)
+    # IAM credentials via serviceAccount.annotations (IRSA).
+    awsAMP:
+      enabled: false
+      endpoint: ""
+      region: "us-east-1"
+
+    # Generic OTLP gRPC — metrics + traces + logs
+    # Required Secret (authSecretRef): key "token" (if auth needed)
+    otlpGrpc:
+      enabled: false
+      endpoint: ""
+      tls:
+        insecure: true
+      # Name of a pre-created Secret with key: token (Bearer auth header)
+      authSecretRef: ""
+
+    # Tempo — traces (OTLP gRPC)
+    tempo:
+      enabled: true
+      endpoint: "http://tempo:4317"
+      tls:
+        insecure: true
+
+    # ClickHouse — logs
+    # Required Secret (authSecretRef): keys "username" and "password"
+    clickhouse:
+      enabled: true
+      endpoint: "http://clickhouse:8123"
+      database: "otel"
+      logs_table_name: "otel_logs"
+      # Name of a pre-created Secret with keys: username, password
+      authSecretRef: ""
+
+  # ---------------------------------------------------------------------------
+  # Pipelines — wires receivers → processors → exporters
+  #
+  # Leave exporters as [] to auto-populate from enabled exporters above.
+  # Provide an explicit list to override auto-derivation entirely.
+  #
+  # Auto-derivation mapping:
+  #   metrics : victoriametrics, victoriametricsExternal, awsCloudwatch,
+  #             awsAMP, otlpGrpc
+  #   traces  : tempo, otlpGrpc
+  #   logs    : clickhouse, awsCloudwatch, otlpGrpc
+  # ---------------------------------------------------------------------------
+  pipelines:
+    metrics:
+      receivers:
+        - otlp
+      processors:
+        - memory_limiter
+        - batch
+      exporters: []   # auto-populated when empty
+
+    traces:
+      receivers:
+        - otlp
+      processors:
+        - memory_limiter
+        - batch
+      exporters: []   # auto-populated when empty
+
+    logs:
+      receivers:
+        - otlp
+      processors:
+        - memory_limiter
+        - batch
+      exporters: []   # auto-populated when empty
