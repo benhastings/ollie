@@ -1,4 +1,4 @@
-# charts/otel-collector/values.yaml
+# cluster-nodes/otel-collector/values.yaml
 #
 # Complete values for the OpenTelemetry Collector application.
 # Global defaults are documented in helm-templates/common/values.yaml.

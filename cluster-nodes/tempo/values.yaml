@@ -1,4 +1,4 @@
-# charts/tempo/values.yaml
+# cluster-nodes/tempo/values.yaml
 #
 # Complete values for the Grafana Tempo application.
 # Global defaults are documented in helm-templates/common/values.yaml.

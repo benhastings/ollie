@@ -1,17 +1,10 @@
 # cluster-configs/prod/app-of-apps.yaml
 #
-# Apply this file to deploy the full observability stack to prod:
+# See cluster-configs/dev/app-of-apps.yaml for full workflow and
+# portability documentation. This file follows the same pattern.
 #
-#   kubectl apply -f cluster-configs/prod/app-of-apps.yaml
-#
-# Prerequisites:
-#   - ArgoCD installed; project "observability" exists
-#   - Namespace pre-created: kubectl create namespace observability-prod
-#   - helm dependency update run for each chart (or Chart.lock committed)
-#   - Required Secrets pre-created in observability-prod (see README)
-#   - For AWS AMP: ServiceAccount annotated with IRSA role ARN
-#
-# IMPORTANT: Replace REPO_URL with your actual Git repository URL.
+# Replace CHARTS_REPO_URL and VALUES_REPO_URL before applying.
+# Edit values-prod.yaml (sibling of this file) for all env-specific tuning.
 
 ---
 apiVersion: argoproj.io/v1alpha1
@@ -26,25 +19,28 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: observability
-  source:
-    repoURL: REPO_URL
-    targetRevision: HEAD
-    path: charts/grafana
-    helm:
-      releaseName: grafana
-      valueFiles:
-        - ../../cluster-configs/overrides/values-prod.yaml
-      values: |
-        ingress:
-          hosts:
-            - host: grafana.prod.example.com
-              paths:
-                - path: /
-                  pathType: Prefix
-          tls:
-            - secretName: grafana-tls
-              hosts:
-                - grafana.prod.example.com
+  sources:
+    - repoURL: CHARTS_REPO_URL
+      targetRevision: HEAD
+      path: cluster-nodes/grafana
+      helm:
+        releaseName: grafana
+        valueFiles:
+          - $values/values-prod.yaml
+        values: |
+          ingress:
+            hosts:
+              - host: grafana.prod.example.com
+                paths:
+                  - path: /
+                    pathType: Prefix
+            tls:
+              - secretName: grafana-tls
+                hosts:
+                  - grafana.prod.example.com
+    - repoURL: VALUES_REPO_URL
+      targetRevision: HEAD
+      ref: values
   destination:
     server: https://kubernetes.default.svc
     namespace: observability-prod
@@ -69,14 +65,17 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: observability
-  source:
-    repoURL: REPO_URL
-    targetRevision: HEAD
-    path: charts/clickhouse
-    helm:
-      releaseName: clickhouse
-      valueFiles:
-        - ../../cluster-configs/overrides/values-prod.yaml
+  sources:
+    - repoURL: CHARTS_REPO_URL
+      targetRevision: HEAD
+      path: cluster-nodes/clickhouse
+      helm:
+        releaseName: clickhouse
+        valueFiles:
+          - $values/values-prod.yaml
+    - repoURL: VALUES_REPO_URL
+      targetRevision: HEAD
+      ref: values
   destination:
     server: https://kubernetes.default.svc
     namespace: observability-prod
@@ -101,14 +100,17 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: observability
-  source:
-    repoURL: REPO_URL
-    targetRevision: HEAD
-    path: charts/victoriametrics
-    helm:
-      releaseName: victoriametrics
-      valueFiles:
-        - ../../cluster-configs/overrides/values-prod.yaml
+  sources:
+    - repoURL: CHARTS_REPO_URL
+      targetRevision: HEAD
+      path: cluster-nodes/victoriametrics
+      helm:
+        releaseName: victoriametrics
+        valueFiles:
+          - $values/values-prod.yaml
+    - repoURL: VALUES_REPO_URL
+      targetRevision: HEAD
+      ref: values
   destination:
     server: https://kubernetes.default.svc
     namespace: observability-prod
@@ -133,14 +135,17 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: observability
-  source:
-    repoURL: REPO_URL
-    targetRevision: HEAD
-    path: charts/tempo
-    helm:
-      releaseName: tempo
-      valueFiles:
-        - ../../cluster-configs/overrides/values-prod.yaml
+  sources:
+    - repoURL: CHARTS_REPO_URL
+      targetRevision: HEAD
+      path: cluster-nodes/tempo
+      helm:
+        releaseName: tempo
+        valueFiles:
+          - $values/values-prod.yaml
+    - repoURL: VALUES_REPO_URL
+      targetRevision: HEAD
+      ref: values
   destination:
     server: https://kubernetes.default.svc
     namespace: observability-prod
@@ -165,14 +170,17 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: observability
-  source:
-    repoURL: REPO_URL
-    targetRevision: HEAD
-    path: charts/otel-collector
-    helm:
-      releaseName: otel-collector
-      valueFiles:
-        - ../../cluster-configs/overrides/values-prod.yaml
+  sources:
+    - repoURL: CHARTS_REPO_URL
+      targetRevision: HEAD
+      path: cluster-nodes/otel-collector
+      helm:
+        releaseName: otel-collector
+        valueFiles:
+          - $values/values-prod.yaml
+    - repoURL: VALUES_REPO_URL
+      targetRevision: HEAD
+      ref: values
   destination:
     server: https://kubernetes.default.svc
     namespace: observability-prod

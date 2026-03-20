@@ -1,4 +1,4 @@
-# charts/victoriametrics/values.yaml
+# cluster-nodes/victoriametrics/values.yaml
 #
 # Complete values for the VictoriaMetrics (single-node) application.
 # Global defaults are documented in helm-templates/common/values.yaml.

@@ -1,10 +1,60 @@
 # cluster-configs/overrides/values-dev.yaml
 #
 # Environment-level overrides for the DEV cluster.
-# Applied on top of each app chart's values.yaml via ArgoCD valueFiles.
+# This file is the ONLY file you should need to edit for environment-specific
+# changes. The chart library (cluster-nodes/) is not touched.
 #
-# Only set values here that differ from the app chart defaults.
-# DEV philosophy: smaller footprint, internal exporters only, staging TLS.
+# ============================================================
+# HOW HELM VALUE OVERRIDES WORK
+# ============================================================
+#
+# Maps are deep-merged recursively.
+# You only need to write the specific keys you want to change.
+# All other keys retain their defaults from the app chart's values.yaml.
+#
+# Example — override a single deeply nested key:
+#
+#   otelCollector:
+#     exporters:
+#       victoriametricsExternal:
+#         enabled: true          # only this key is overridden
+#                                # endpoint, auth, etc. keep their defaults
+#
+# Example — override the namespace for all resources:
+#
+#   global:
+#     namespace: my-custom-namespace
+#
+# Example — override resource limits for all apps in this env:
+#
+#   resources:
+#     limits:
+#       cpu: "500m"              # only cpu limit is changed
+#                                # memory limit keeps its default
+#
+# ⚠️  ARRAYS (lists) are REPLACED entirely, not merged.
+#     If you need to override a list (e.g. service.extraPorts,
+#     ingress.hosts, tolerations), you must write the full desired
+#     list — not just the entries you want to add or change.
+#
+#     Wrong (only sets one port, drops all others):
+#       service:
+#         extraPorts:
+#           - name: my-new-port
+#             port: 9999
+#             targetPort: 9999
+#
+#     Correct (repeat existing entries plus your addition):
+#       service:
+#         extraPorts:
+#           - name: native        # keep existing
+#             port: 9000
+#             targetPort: 9000
+#           - name: my-new-port   # new entry
+#             port: 9999
+#             targetPort: 9999
+#
+# ============================================================
 
 global:
   namespace: "observability-dev"
@@ -24,7 +74,7 @@ ingress:
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-staging
 
-# otel-collector: internal stack only in dev
+# otel-collector: internal stack only in dev — all external exporters off
 otelCollector:
   exporters:
     victoriametricsExternal:

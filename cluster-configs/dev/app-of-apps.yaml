@@ -1,16 +1,56 @@
 # cluster-configs/dev/app-of-apps.yaml
 #
-# Apply this file to deploy the full observability stack to dev:
+# ============================================================
+# PORTABILITY NOTE
+# ============================================================
+# This file is designed to live in a SEPARATE git repository
+# from the chart library. Sysadmins maintain their own repo
+# containing this file plus values-dev.yaml / values-prod.yaml.
 #
-#   kubectl apply -f cluster-configs/dev/app-of-apps.yaml
+# Two placeholders must be replaced before applying:
 #
-# Prerequisites:
-#   - ArgoCD installed; project "observability" exists
-#   - Namespace pre-created: kubectl create namespace observability-dev
-#   - helm dependency update run for each chart (or Chart.lock committed)
-#   - Required Secrets pre-created in observability-dev (see README)
+#   CHARTS_REPO_URL  — URL of the chart library repo
+#                      (github.com/your-org/observability-charts)
+#   VALUES_REPO_URL  — URL of THIS (sysadmin) config repo
+#                      (github.com/your-org/cluster-configs)
+#                      Can be the same as CHARTS_REPO_URL if
+#                      configs live in the same repo.
 #
-# IMPORTANT: Replace REPO_URL with your actual Git repository URL.
+# ArgoCD multi-source requires ArgoCD >= 2.6.
+#
+# ============================================================
+# HOW OVERRIDES WORK
+# ============================================================
+# The only file you should ever need to edit is values-dev.yaml
+# (sibling of this file). Helm deep-merges maps recursively, so
+# you only need to write the keys you want to change:
+#
+#   global:
+#     namespace: my-custom-namespace   # overrides the default
+#
+#   otelCollector:
+#     exporters:
+#       victoriametricsExternal:
+#         enabled: true                # deep path, only this key changes
+#         endpoint: "https://..."
+#
+# CAUTION — arrays (lists) are REPLACED entirely, not merged.
+# If you override service.extraPorts or similar list values,
+# you must write the full desired list, not just new entries.
+#
+# ============================================================
+# WORKFLOW
+# ============================================================
+# 1. kubectl apply -f app-of-apps.yaml
+# 2. Something is wrong (wrong namespace, resource limits, etc.)
+# 3. Edit values-dev.yaml ONLY — add the specific key(s) to fix it
+# 4. git push
+# 5. ArgoCD auto-reconciles (or: kubectl apply -f app-of-apps.yaml)
+#
+# Do NOT edit the chart library or individual app values.yaml
+# files for environment-specific concerns. That is what
+# values-dev.yaml is for.
+# ============================================================
 
 ---
 apiVersion: argoproj.io/v1alpha1
@@ -25,21 +65,27 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: observability
-  source:
-    repoURL: REPO_URL
-    targetRevision: HEAD
-    path: charts/grafana
-    helm:
-      releaseName: grafana
-      valueFiles:
-        - ../../cluster-configs/overrides/values-dev.yaml
-      values: |
-        ingress:
-          hosts:
-            - host: grafana.dev.example.com
-              paths:
-                - path: /
-                  pathType: Prefix
+  sources:
+    # Source 1: the chart — from the shared chart library repo
+    - repoURL: CHARTS_REPO_URL
+      targetRevision: HEAD
+      path: cluster-nodes/grafana
+      helm:
+        releaseName: grafana
+        valueFiles:
+          # $values resolves to the root of the VALUES_REPO_URL source below
+          - $values/values-dev.yaml
+        values: |
+          ingress:
+            hosts:
+              - host: grafana.dev.example.com
+                paths:
+                  - path: /
+                    pathType: Prefix
+    # Source 2: the values — from this (sysadmin) config repo
+    - repoURL: VALUES_REPO_URL
+      targetRevision: HEAD
+      ref: values
   destination:
     server: https://kubernetes.default.svc
     namespace: observability-dev
@@ -64,14 +110,17 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: observability
-  source:
-    repoURL: REPO_URL
-    targetRevision: HEAD
-    path: charts/clickhouse
-    helm:
-      releaseName: clickhouse
-      valueFiles:
-        - ../../cluster-configs/overrides/values-dev.yaml
+  sources:
+    - repoURL: CHARTS_REPO_URL
+      targetRevision: HEAD
+      path: cluster-nodes/clickhouse
+      helm:
+        releaseName: clickhouse
+        valueFiles:
+          - $values/values-dev.yaml
+    - repoURL: VALUES_REPO_URL
+      targetRevision: HEAD
+      ref: values
   destination:
     server: https://kubernetes.default.svc
     namespace: observability-dev
@@ -96,14 +145,17 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: observability
-  source:
-    repoURL: REPO_URL
-    targetRevision: HEAD
-    path: charts/victoriametrics
-    helm:
-      releaseName: victoriametrics
-      valueFiles:
-        - ../../cluster-configs/overrides/values-dev.yaml
+  sources:
+    - repoURL: CHARTS_REPO_URL
+      targetRevision: HEAD
+      path: cluster-nodes/victoriametrics
+      helm:
+        releaseName: victoriametrics
+        valueFiles:
+          - $values/values-dev.yaml
+    - repoURL: VALUES_REPO_URL
+      targetRevision: HEAD
+      ref: values
   destination:
     server: https://kubernetes.default.svc
     namespace: observability-dev
@@ -128,14 +180,17 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: observability
-  source:
-    repoURL: REPO_URL
-    targetRevision: HEAD
-    path: charts/tempo
-    helm:
-      releaseName: tempo
-      valueFiles:
-        - ../../cluster-configs/overrides/values-dev.yaml
+  sources:
+    - repoURL: CHARTS_REPO_URL
+      targetRevision: HEAD
+      path: cluster-nodes/tempo
+      helm:
+        releaseName: tempo
+        valueFiles:
+          - $values/values-dev.yaml
+    - repoURL: VALUES_REPO_URL
+      targetRevision: HEAD
+      ref: values
   destination:
     server: https://kubernetes.default.svc
     namespace: observability-dev
@@ -160,14 +215,17 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: observability
-  source:
-    repoURL: REPO_URL
-    targetRevision: HEAD
-    path: charts/otel-collector
-    helm:
-      releaseName: otel-collector
-      valueFiles:
-        - ../../cluster-configs/overrides/values-dev.yaml
+  sources:
+    - repoURL: CHARTS_REPO_URL
+      targetRevision: HEAD
+      path: cluster-nodes/otel-collector
+      helm:
+        releaseName: otel-collector
+        valueFiles:
+          - $values/values-dev.yaml
+    - repoURL: VALUES_REPO_URL
+      targetRevision: HEAD
+      ref: values
   destination:
     server: https://kubernetes.default.svc
     namespace: observability-dev

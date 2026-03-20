@@ -1,10 +1,12 @@
-# charts/clickhouse/values.yaml
+# cluster-nodes/grafana/values.yaml
 #
-# Complete values for the ClickHouse application.
-# Global defaults are documented in helm-templates/common/values.yaml.
+# Complete values for the Grafana application.
+# Global defaults (resource limits, service type, etc.) are defined in
+# helm-templates/common/values.yaml and documented there. Only values
+# that Grafana needs to set or override are included here.
 #
 # Required pre-created Secrets in the target namespace:
-#   clickhouse-secrets  — keys: username, password
+#   grafana-secrets  — keys: admin-user, admin-password
 
 # ==============================================================================
 # Global settings
@@ -21,8 +23,8 @@ fullnameOverride: ""
 # Image
 # ==============================================================================
 image:
-  repository: clickhouse/clickhouse-server
-  tag: "24.3"
+  repository: grafana/grafana
+  tag: "10.4.2"
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
@@ -51,24 +53,23 @@ serviceAccount:
 # ==============================================================================
 service:
   type: ClusterIP
-  port: 8123
-  targetPort: 8123
-  extraPorts:
-    # Native TCP protocol (used by ClickHouse clients and replication)
-    - name: native
-      port: 9000
-      targetPort: 9000
-      protocol: TCP
+  port: 3000
+  targetPort: 3000
+  extraPorts: []
   annotations: {}
 
 # ==============================================================================
-# Ingress — not exposed externally by default
+# Ingress
 # ==============================================================================
 ingress:
-  enabled: false
+  enabled: true
   className: ""
   annotations: {}
   hosts: []
+  # - host: grafana.example.com
+  #   paths:
+  #     - path: /
+  #       pathType: Prefix
   tls: []
 
 # ==============================================================================
@@ -76,14 +77,14 @@ ingress:
 # ==============================================================================
 resources:
   requests:
-    cpu: "500m"
-    memory: "1Gi"
+    cpu: "100m"
+    memory: "256Mi"
   limits:
-    cpu: "2000m"
-    memory: "4Gi"
+    cpu: "500m"
+    memory: "512Mi"
 
 # ==============================================================================
-# ConfigMap — not used (ClickHouse config managed by the image defaults)
+# ConfigMap — not used for Grafana (config is baked into the image / env vars)
 # ==============================================================================
 configMap:
   enabled: false
@@ -92,13 +93,16 @@ configMap:
 # ==============================================================================
 # Environment variables
 # ==============================================================================
-env: {}
+env:
+  GF_PATHS_DATA: "/var/lib/grafana"
+  GF_PATHS_LOGS: "/var/log/grafana"
+  GF_SERVER_HTTP_PORT: "3000"
 
-# Credentials mounted from a pre-created Secret.
-# Secret must have keys: username, password
+# Admin credentials mounted from a pre-created Secret.
+# Secret must have keys: admin-user, admin-password
 envFrom:
   - secretRef:
-      name: clickhouse-secrets
+      name: grafana-secrets
 
 # ==============================================================================
 # Volumes / mounts
@@ -113,8 +117,8 @@ persistence:
   enabled: true
   storageClass: ""
   accessMode: ReadWriteOnce
-  size: "50Gi"
-  mountPath: "/var/lib/clickhouse"
+  size: "5Gi"
+  mountPath: "/var/lib/grafana"
   existingClaim: ""
   annotations: {}
 
@@ -125,7 +129,9 @@ podAnnotations: {}
 podLabels: {}
 
 podSecurityContext:
-  fsGroup: 101
+  fsGroup: 472
+  runAsUser: 472
+  runAsGroup: 472
 
 securityContext: {}
 
@@ -138,16 +144,16 @@ affinity: {}
 # ==============================================================================
 livenessProbe:
   httpGet:
-    path: /ping
+    path: /api/health
     port: http
   initialDelaySeconds: 30
-  periodSeconds: 15
+  periodSeconds: 10
   timeoutSeconds: 5
   failureThreshold: 3
 
 readinessProbe:
   httpGet:
-    path: /ping
+    path: /api/health
     port: http
   initialDelaySeconds: 10
   periodSeconds: 5
@@ -155,7 +161,7 @@ readinessProbe:
   failureThreshold: 3
 
 # ==============================================================================
-# OTel collector — not used by ClickHouse
+# OTel collector — not used by Grafana
 # ==============================================================================
 otelCollector:
   enabled: false
