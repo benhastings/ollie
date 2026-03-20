@@ -1,0 +1,60 @@
+# cluster-nodes/clickhouse/values.yaml
+# App-specific overrides for ClickHouse.
+# Only values that differ from helm-templates/common/values.yaml are set here.
+#
+# Required pre-created Secrets:
+#   clickhouse-secrets  — keys: username, password
+
+image:
+  repository: clickhouse/clickhouse-server
+  tag: "24.3"
+
+service:
+  port: 8123
+  targetPort: 8123
+  extraPorts:
+    # Native TCP protocol port (used by ClickHouse clients and replication)
+    - name: native
+      port: 9000
+      targetPort: 9000
+      protocol: TCP
+
+persistence:
+  enabled: true
+  size: "50Gi"
+  mountPath: "/var/lib/clickhouse"
+
+resources:
+  requests:
+    cpu: "500m"
+    memory: "1Gi"
+  limits:
+    cpu: "2000m"
+    memory: "4Gi"
+
+livenessProbe:
+  httpGet:
+    path: /ping
+    port: http
+  initialDelaySeconds: 30
+  periodSeconds: 15
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+readinessProbe:
+  httpGet:
+    path: /ping
+    port: http
+  initialDelaySeconds: 10
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+# Mount ClickHouse credentials from a pre-created Secret.
+# Secret must have keys: username, password
+envFrom:
+  - secretRef:
+      name: clickhouse-secrets
+
+podSecurityContext:
+  fsGroup: 101
