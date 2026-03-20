@@ -1,9 +1,3 @@
-{{/*
-Renders a Deployment for any observability stack app.
-Call from an app chart's templates/deployment.yaml:
-  {{- include "common.deployment" . }}
-*/}}
-{{- define "common.deployment" -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -125,6 +119,8 @@ spec:
             {{- toYaml . | nindent 12 }}
           {{- end }}
 
+          {{- $hasMounts := or .Values.volumeMounts .Values.persistence.enabled (and .Values.configMap.enabled .Values.configMap.mountPath) .Values.otelCollector.enabled }}
+          {{- if $hasMounts }}
           volumeMounts:
             {{- with .Values.volumeMounts }}
             {{- toYaml . | nindent 12 }}
@@ -133,11 +129,18 @@ spec:
             - name: data
               mountPath: {{ .Values.persistence.mountPath }}
             {{- end }}
+            {{- if and .Values.configMap.enabled .Values.configMap.mountPath }}
+            - name: config
+              mountPath: {{ .Values.configMap.mountPath }}
+            {{- end }}
             {{- if .Values.otelCollector.enabled }}
             - name: otel-config
               mountPath: /etc/otelcol
             {{- end }}
+          {{- end }}
 
+      {{- $hasVolumes := or .Values.volumes .Values.persistence.enabled (and .Values.configMap.enabled .Values.configMap.mountPath) .Values.otelCollector.enabled }}
+      {{- if $hasVolumes }}
       volumes:
         {{- with .Values.volumes }}
         {{- toYaml . | nindent 8 }}
@@ -147,11 +150,17 @@ spec:
           persistentVolumeClaim:
             claimName: {{ if .Values.persistence.existingClaim }}{{ .Values.persistence.existingClaim }}{{ else }}{{ include "common.fullname" . }}{{ end }}
         {{- end }}
+        {{- if and .Values.configMap.enabled .Values.configMap.mountPath }}
+        - name: config
+          configMap:
+            name: {{ include "common.fullname" . }}
+        {{- end }}
         {{- if .Values.otelCollector.enabled }}
         - name: otel-config
           configMap:
             name: {{ include "common.fullname" . }}
         {{- end }}
+      {{- end }}
 
       {{- with .Values.nodeSelector }}
       nodeSelector:
@@ -167,4 +176,3 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-{{- end }}

@@ -1,52 +1,50 @@
 # cluster-configs/overrides/values-prod.yaml
 #
 # Environment-level overrides for the PROD cluster.
-# See values-dev.yaml for full documentation on how Helm merges overrides.
-# Edit ONLY this file for production environment-specific concerns.
+# See values-dev.yaml for full documentation on the values structure
+# and Helm merge semantics.
 
 global:
   namespace: "observability-prod"
 
-replicaCount: 2
+common:
+  replicaCount: 2
 
-resources:
-  requests:
-    cpu: "200m"
-    memory: "256Mi"
-  limits:
-    cpu: "1000m"
-    memory: "1Gi"
+  resources:
+    requests:
+      cpu: "200m"
+      memory: "256Mi"
+    limits:
+      cpu: "1000m"
+      memory: "1Gi"
 
-ingress:
-  className: nginx
-  annotations:
-    cert-manager.io/cluster-issuer: letsencrypt-prod
+  ingress:
+    className: nginx
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-prod
 
-# otel-collector: fan-out to internal stack + external VM + AWS AMP
-otelCollector:
-  exporters:
-    victoriametricsExternal:
-      enabled: true
-      # Replace with your external VictoriaMetrics remote_write endpoint.
-      # Only these three keys are set here — all other exporter defaults apply.
-      endpoint: "https://external-vm.example.com/api/v1/write"
-      auth:
-        # Pre-create: kubectl create secret generic vm-external-auth \
-        #   --from-literal=token=<token> -n observability-prod
-        bearerTokenSecretRef: "vm-external-auth"
+  # otel-collector: fan-out to internal stack + external VM + AWS AMP
+  otelCollector:
+    exporters:
+      victoriametricsExternal:
+        enabled: true
+        endpoint: "https://external-vm.example.com/api/v1/write"
+        auth:
+          # Pre-create: kubectl create secret generic vm-external-auth \
+          #   --from-literal=token=<token> -n observability-prod
+          bearerTokenSecretRef: "vm-external-auth"
 
-    awsCloudwatch:
-      enabled: false
+      awsCloudwatch:
+        enabled: false
 
-    awsAMP:
-      enabled: true
-      # Replace with your AMP workspace remote_write endpoint.
-      endpoint: "https://aps-workspaces.us-east-1.amazonaws.com/workspaces/ws-REPLACE/api/v1/remote_write"
-      region: "us-east-1"
-      # Auth via IRSA — annotate the otel-collector ServiceAccount here:
-      # serviceAccount:
-      #   annotations:
-      #     eks.amazonaws.com/role-arn: arn:aws:iam::ACCOUNT:role/amp-write-role
+      awsAMP:
+        enabled: true
+        endpoint: "https://aps-workspaces.us-east-1.amazonaws.com/workspaces/ws-REPLACE/api/v1/remote_write"
+        region: "us-east-1"
+        # Auth via IRSA — annotate the otel-collector ServiceAccount:
+        # serviceAccount:
+        #   annotations:
+        #     eks.amazonaws.com/role-arn: arn:aws:iam::ACCOUNT:role/amp-write-role
 
-    otlpGrpc:
-      enabled: false
+      otlpGrpc:
+        enabled: false

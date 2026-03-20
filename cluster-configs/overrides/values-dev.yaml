@@ -1,87 +1,105 @@
 # cluster-configs/overrides/values-dev.yaml
 #
 # Environment-level overrides for the DEV cluster.
-# This file is the ONLY file you should need to edit for environment-specific
-# changes. The chart library (cluster-nodes/) is not touched.
+# This is the ONLY file you should edit for environment-specific changes.
 #
 # ============================================================
-# HOW HELM VALUE OVERRIDES WORK
+# VALUES STRUCTURE
 # ============================================================
 #
-# Maps are deep-merged recursively.
-# You only need to write the specific keys you want to change.
-# All other keys retain their defaults from the app chart's values.yaml.
+# Two top-level keys are used:
 #
-# Example — override a single deeply nested key:
+#   global:   — Helm's special "global" map. Flows to ALL charts
+#               (parent + subcharts) without any prefix. Use this for
+#               env-wide settings like namespace.
 #
-#   otelCollector:
-#     exporters:
-#       victoriametricsExternal:
-#         enabled: true          # only this key is overridden
-#                                # endpoint, auth, etc. keep their defaults
+#   common:   — Passed to the "common" subchart inside each app chart.
+#               Use this for any setting that common's templates consume
+#               (resources, ingress, otelCollector, etc.).
 #
-# Example — override the namespace for all resources:
+# ============================================================
+# HOW HELM MERGES OVERRIDES
+# ============================================================
+#
+# Maps deep-merge recursively. Write ONLY the keys you want to change.
+# Everything else keeps its default from cluster-nodes/<app>/values.yaml
+# or helm-templates/common/values.yaml.
+#
+# Override a single deeply-nested key:
+#
+#   common:
+#     otelCollector:
+#       exporters:
+#         victoriametricsExternal:
+#           enabled: true        # only this one key changes
+#                                # endpoint/auth keep their app-chart defaults
+#
+# Override the namespace for the whole env:
 #
 #   global:
 #     namespace: my-custom-namespace
 #
-# Example — override resource limits for all apps in this env:
+# Override resource limits only (requests keep their defaults):
 #
-#   resources:
-#     limits:
-#       cpu: "500m"              # only cpu limit is changed
-#                                # memory limit keeps its default
+#   common:
+#     resources:
+#       limits:
+#         cpu: "500m"            # only cpu limit changes
 #
 # ⚠️  ARRAYS (lists) are REPLACED entirely, not merged.
-#     If you need to override a list (e.g. service.extraPorts,
-#     ingress.hosts, tolerations), you must write the full desired
-#     list — not just the entries you want to add or change.
+#     If you override a list (service.extraPorts, ingress.hosts,
+#     tolerations, envFrom, etc.) you must write the FULL desired list.
 #
-#     Wrong (only sets one port, drops all others):
-#       service:
-#         extraPorts:
-#           - name: my-new-port
-#             port: 9999
-#             targetPort: 9999
+#     Wrong — drops all existing extraPorts, leaves only this one:
+#       common:
+#         service:
+#           extraPorts:
+#             - name: my-port
+#               port: 9999
+#               targetPort: 9999
 #
-#     Correct (repeat existing entries plus your addition):
-#       service:
-#         extraPorts:
-#           - name: native        # keep existing
-#             port: 9000
-#             targetPort: 9000
-#           - name: my-new-port   # new entry
-#             port: 9999
-#             targetPort: 9999
+#     Correct — repeat existing entries plus your addition:
+#       common:
+#         service:
+#           extraPorts:
+#             - name: native        # existing (from app chart defaults)
+#               port: 9000
+#               targetPort: 9000
+#             - name: my-port       # new
+#               port: 9999
+#               targetPort: 9999
 #
 # ============================================================
 
+# global.namespace flows to every chart without needing a "common:" prefix.
 global:
   namespace: "observability-dev"
 
-replicaCount: 1
+# Everything else targets the common subchart.
+common:
+  replicaCount: 1
 
-resources:
-  requests:
-    cpu: "50m"
-    memory: "64Mi"
-  limits:
-    cpu: "250m"
-    memory: "256Mi"
+  resources:
+    requests:
+      cpu: "50m"
+      memory: "64Mi"
+    limits:
+      cpu: "250m"
+      memory: "256Mi"
 
-ingress:
-  className: nginx
-  annotations:
-    cert-manager.io/cluster-issuer: letsencrypt-staging
+  ingress:
+    className: nginx
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-staging
 
-# otel-collector: internal stack only in dev — all external exporters off
-otelCollector:
-  exporters:
-    victoriametricsExternal:
-      enabled: false
-    awsCloudwatch:
-      enabled: false
-    awsAMP:
-      enabled: false
-    otlpGrpc:
-      enabled: false
+  # otel-collector: internal stack only in dev
+  otelCollector:
+    exporters:
+      victoriametricsExternal:
+        enabled: false
+      awsCloudwatch:
+        enabled: false
+      awsAMP:
+        enabled: false
+      otlpGrpc:
+        enabled: false

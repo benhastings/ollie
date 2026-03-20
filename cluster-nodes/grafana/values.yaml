@@ -1,167 +1,66 @@
 # cluster-nodes/grafana/values.yaml
 #
-# Complete values for the Grafana application.
-# Global defaults (resource limits, service type, etc.) are defined in
-# helm-templates/common/values.yaml and documented there. Only values
-# that Grafana needs to set or override are included here.
+# App-specific overrides for Grafana.
+# All values live under "common:" — the subchart name — so they are passed
+# correctly to helm-templates/common when this chart is rendered.
+# Keys omitted here inherit from helm-templates/common/values.yaml.
 #
-# Required pre-created Secrets in the target namespace:
+# Required pre-created Secrets:
 #   grafana-secrets  — keys: admin-user, admin-password
 
-# ==============================================================================
-# Global settings
-# ==============================================================================
-global:
-  namespace: "observability"
-  labels: {}
-  annotations: {}
+common:
+  image:
+    repository: grafana/grafana
+    tag: "10.4.2"
 
-nameOverride: ""
-fullnameOverride: ""
+  service:
+    port: 3000
+    targetPort: 3000
 
-# ==============================================================================
-# Image
-# ==============================================================================
-image:
-  repository: grafana/grafana
-  tag: "10.4.2"
-  pullPolicy: IfNotPresent
+  ingress:
+    enabled: true
 
-imagePullSecrets: []
+  persistence:
+    enabled: true
+    size: "5Gi"
+    mountPath: "/var/lib/grafana"
 
-# ==============================================================================
-# Replica / strategy
-# ==============================================================================
-replicaCount: 1
+  resources:
+    requests:
+      cpu: "100m"
+      memory: "256Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
 
-strategy:
-  type: RollingUpdate
-  rollingUpdate:
-    maxSurge: 1
-    maxUnavailable: 0
+  livenessProbe:
+    httpGet:
+      path: /api/health
+      port: http
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
 
-# ==============================================================================
-# Service account
-# ==============================================================================
-serviceAccount:
-  create: true
-  name: ""
-  annotations: {}
+  readinessProbe:
+    httpGet:
+      path: /api/health
+      port: http
+    initialDelaySeconds: 10
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 3
 
-# ==============================================================================
-# Service
-# ==============================================================================
-service:
-  type: ClusterIP
-  port: 3000
-  targetPort: 3000
-  extraPorts: []
-  annotations: {}
+  env:
+    GF_PATHS_DATA: "/var/lib/grafana"
+    GF_PATHS_LOGS: "/var/log/grafana"
+    GF_SERVER_HTTP_PORT: "3000"
 
-# ==============================================================================
-# Ingress
-# ==============================================================================
-ingress:
-  enabled: true
-  className: ""
-  annotations: {}
-  hosts: []
-  # - host: grafana.example.com
-  #   paths:
-  #     - path: /
-  #       pathType: Prefix
-  tls: []
+  envFrom:
+    - secretRef:
+        name: grafana-secrets
 
-# ==============================================================================
-# Resources
-# ==============================================================================
-resources:
-  requests:
-    cpu: "100m"
-    memory: "256Mi"
-  limits:
-    cpu: "500m"
-    memory: "512Mi"
-
-# ==============================================================================
-# ConfigMap — not used for Grafana (config is baked into the image / env vars)
-# ==============================================================================
-configMap:
-  enabled: false
-  data: {}
-
-# ==============================================================================
-# Environment variables
-# ==============================================================================
-env:
-  GF_PATHS_DATA: "/var/lib/grafana"
-  GF_PATHS_LOGS: "/var/log/grafana"
-  GF_SERVER_HTTP_PORT: "3000"
-
-# Admin credentials mounted from a pre-created Secret.
-# Secret must have keys: admin-user, admin-password
-envFrom:
-  - secretRef:
-      name: grafana-secrets
-
-# ==============================================================================
-# Volumes / mounts
-# ==============================================================================
-volumes: []
-volumeMounts: []
-
-# ==============================================================================
-# Persistence
-# ==============================================================================
-persistence:
-  enabled: true
-  storageClass: ""
-  accessMode: ReadWriteOnce
-  size: "5Gi"
-  mountPath: "/var/lib/grafana"
-  existingClaim: ""
-  annotations: {}
-
-# ==============================================================================
-# Pod configuration
-# ==============================================================================
-podAnnotations: {}
-podLabels: {}
-
-podSecurityContext:
-  fsGroup: 472
-  runAsUser: 472
-  runAsGroup: 472
-
-securityContext: {}
-
-nodeSelector: {}
-tolerations: []
-affinity: {}
-
-# ==============================================================================
-# Health probes
-# ==============================================================================
-livenessProbe:
-  httpGet:
-    path: /api/health
-    port: http
-  initialDelaySeconds: 30
-  periodSeconds: 10
-  timeoutSeconds: 5
-  failureThreshold: 3
-
-readinessProbe:
-  httpGet:
-    path: /api/health
-    port: http
-  initialDelaySeconds: 10
-  periodSeconds: 5
-  timeoutSeconds: 3
-  failureThreshold: 3
-
-# ==============================================================================
-# OTel collector — not used by Grafana
-# ==============================================================================
-otelCollector:
-  enabled: false
+  podSecurityContext:
+    fsGroup: 472
+    runAsUser: 472
+    runAsGroup: 472

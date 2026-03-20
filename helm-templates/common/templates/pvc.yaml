@@ -1,10 +1,3 @@
-{{/*
-Renders a PersistentVolumeClaim when persistence.enabled is true
-and no existingClaim is specified.
-Call from an app chart's templates/pvc.yaml:
-  {{- include "common.pvc" . }}
-*/}}
-{{- define "common.pvc" -}}
 {{- if and .Values.persistence.enabled (not .Values.persistence.existingClaim) }}
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -26,5 +19,4 @@ spec:
   {{- if .Values.persistence.storageClass }}
   storageClassName: {{ .Values.persistence.storageClass }}
   {{- end }}
-{{- end }}
 {{- end }}

@@ -1,247 +1,128 @@
 # cluster-nodes/otel-collector/values.yaml
 #
-# Complete values for the OpenTelemetry Collector application.
-# Global defaults are documented in helm-templates/common/values.yaml.
+# App-specific overrides for the OpenTelemetry Collector.
+# All values live under "common:" — the subchart name.
+# Keys omitted here inherit from helm-templates/common/values.yaml.
 #
-# The full OTel config (receivers/processors/exporters/pipelines) is
-# auto-generated into a ConfigMap by the common chart. Control which
-# exporters are active via otelCollector.exporters.<name>.enabled.
+# otelCollector.enabled: true triggers ConfigMap auto-generation and
+# secret-backed env var injection in the Deployment.
 #
 # Required pre-created Secrets (only for enabled exporters that use auth):
 #   vm-external-auth       — key: token          (victoriametricsExternal)
 #   otlp-grpc-auth         — key: token          (otlpGrpc, if needed)
 #   clickhouse-otel-auth   — keys: username, password (clickhouse)
 
-# ==============================================================================
-# Global settings
-# ==============================================================================
-global:
-  namespace: "observability"
-  labels: {}
-  annotations: {}
+common:
+  image:
+    repository: otel/opentelemetry-collector-contrib
+    tag: "0.100.0"
 
-nameOverride: ""
-fullnameOverride: ""
+  service:
+    port: 4317
+    targetPort: 4317
+    extraPorts:
+      - name: otlp-http
+        port: 4318
+        targetPort: 4318
+        protocol: TCP
+      - name: metrics
+        port: 8888
+        targetPort: 8888
+        protocol: TCP
 
-# ==============================================================================
-# Image
-# ==============================================================================
-image:
-  repository: otel/opentelemetry-collector-contrib
-  tag: "0.100.0"
-  pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: "200m"
+      memory: "256Mi"
+    limits:
+      cpu: "1000m"
+      memory: "1Gi"
 
-imagePullSecrets: []
+  livenessProbe:
+    httpGet:
+      path: /
+      port: 13133
+    initialDelaySeconds: 15
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
 
-# ==============================================================================
-# Replica / strategy
-# ==============================================================================
-replicaCount: 1
+  readinessProbe:
+    httpGet:
+      path: /
+      port: 13133
+    initialDelaySeconds: 5
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 3
 
-strategy:
-  type: RollingUpdate
-  rollingUpdate:
-    maxSurge: 1
-    maxUnavailable: 0
+  otelCollector:
+    enabled: true
 
-# ==============================================================================
-# Service account
-# ==============================================================================
-serviceAccount:
-  create: true
-  name: ""
-  annotations: {}
-  # For AWS AMP / CloudWatch via IRSA, annotate here:
-  # eks.amazonaws.com/role-arn: arn:aws:iam::ACCOUNT:role/otel-role
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+            endpoint: "0.0.0.0:4317"
+          http:
+            endpoint: "0.0.0.0:4318"
 
-# ==============================================================================
-# Service
-# ==============================================================================
-service:
-  type: ClusterIP
-  port: 4317
-  targetPort: 4317
-  extraPorts:
-    - name: otlp-http
-      port: 4318
-      targetPort: 4318
-      protocol: TCP
-    # Prometheus metrics endpoint for the collector itself
-    - name: metrics
-      port: 8888
-      targetPort: 8888
-      protocol: TCP
-  annotations: {}
+    processors:
+      batch:
+        timeout: 10s
+        send_batch_size: 1024
+      memory_limiter:
+        check_interval: 1s
+        limit_mib: 512
+        spike_limit_mib: 128
 
-# ==============================================================================
-# Ingress — collector is cluster-internal only
-# ==============================================================================
-ingress:
-  enabled: false
-  className: ""
-  annotations: {}
-  hosts: []
-  tls: []
+    exporters:
+      victoriametrics:
+        enabled: true
+        endpoint: "http://victoriametrics:8428/api/v1/write"
+      victoriametricsExternal:
+        enabled: false
+        endpoint: ""
+        auth:
+          bearerTokenSecretRef: "vm-external-auth"
+      awsCloudwatch:
+        enabled: false
+        region: "us-east-1"
+        namespace: "observability"
+        log_group_name: "/observability/logs"
+        log_stream_name: "otel-stream"
+      awsAMP:
+        enabled: false
+        endpoint: ""
+        region: "us-east-1"
+      otlpGrpc:
+        enabled: false
+        endpoint: ""
+        tls:
+          insecure: true
+        authSecretRef: ""
+      tempo:
+        enabled: true
+        endpoint: "http://tempo:4317"
+        tls:
+          insecure: true
+      clickhouse:
+        enabled: true
+        endpoint: "http://clickhouse:8123"
+        database: "otel"
+        logs_table_name: "otel_logs"
+        authSecretRef: "clickhouse-otel-auth"
 
-# ==============================================================================
-# Resources
-# ==============================================================================
-resources:
-  requests:
-    cpu: "200m"
-    memory: "256Mi"
-  limits:
-    cpu: "1000m"
-    memory: "1Gi"
-
-# ==============================================================================
-# ConfigMap — auto-generated from otelCollector values below
-# ==============================================================================
-configMap:
-  enabled: false  # otelCollector.enabled triggers generation automatically
-  data: {}
-
-# ==============================================================================
-# Environment variables
-# ==============================================================================
-env: {}
-envFrom: []
-
-# ==============================================================================
-# Volumes / mounts
-# ==============================================================================
-volumes: []
-volumeMounts: []
-
-# ==============================================================================
-# Persistence — collector is stateless
-# ==============================================================================
-persistence:
-  enabled: false
-  storageClass: ""
-  accessMode: ReadWriteOnce
-  size: "10Gi"
-  mountPath: "/data"
-  existingClaim: ""
-  annotations: {}
-
-# ==============================================================================
-# Pod configuration
-# ==============================================================================
-podAnnotations: {}
-podLabels: {}
-podSecurityContext: {}
-securityContext: {}
-nodeSelector: {}
-tolerations: []
-affinity: {}
-
-# ==============================================================================
-# Health probes
-# ==============================================================================
-livenessProbe:
-  httpGet:
-    path: /
-    port: 13133   # health_check extension default
-  initialDelaySeconds: 15
-  periodSeconds: 10
-  timeoutSeconds: 5
-  failureThreshold: 3
-
-readinessProbe:
-  httpGet:
-    path: /
-    port: 13133
-  initialDelaySeconds: 5
-  periodSeconds: 5
-  timeoutSeconds: 3
-  failureThreshold: 3
-
-# ==============================================================================
-# OpenTelemetry Collector configuration
-# See helm-templates/common/values.yaml for full field documentation.
-# ==============================================================================
-otelCollector:
-  enabled: true
-
-  receivers:
-    otlp:
-      protocols:
-        grpc:
-          endpoint: "0.0.0.0:4317"
-        http:
-          endpoint: "0.0.0.0:4318"
-
-  processors:
-    batch:
-      timeout: 10s
-      send_batch_size: 1024
-    memory_limiter:
-      check_interval: 1s
-      limit_mib: 512
-      spike_limit_mib: 128
-
-  exporters:
-    # Internal VictoriaMetrics — enabled by default
-    victoriametrics:
-      enabled: true
-      endpoint: "http://victoriametrics:8428/api/v1/write"
-
-    # External VictoriaMetrics — disabled by default, enable per env
-    victoriametricsExternal:
-      enabled: false
-      endpoint: ""
-      auth:
-        bearerTokenSecretRef: "vm-external-auth"
-
-    # AWS CloudWatch — disabled by default
-    awsCloudwatch:
-      enabled: false
-      region: "us-east-1"
-      namespace: "observability"
-      log_group_name: "/observability/logs"
-      log_stream_name: "otel-stream"
-
-    # AWS AMP — disabled by default, enable per env
-    awsAMP:
-      enabled: false
-      endpoint: ""
-      region: "us-east-1"
-
-    # Generic OTLP gRPC — disabled by default
-    otlpGrpc:
-      enabled: false
-      endpoint: ""
-      tls:
-        insecure: true
-      authSecretRef: ""
-
-    # Tempo — enabled by default (internal)
-    tempo:
-      enabled: true
-      endpoint: "http://tempo:4317"
-      tls:
-        insecure: true
-
-    # ClickHouse logs — enabled by default (internal)
-    clickhouse:
-      enabled: true
-      endpoint: "http://clickhouse:8123"
-      database: "otel"
-      logs_table_name: "otel_logs"
-      authSecretRef: "clickhouse-otel-auth"
-
-  # Leave exporters as [] to auto-derive from enabled flags above.
-  pipelines:
-    metrics:
-      receivers: [otlp]
-      processors: [memory_limiter, batch]
-      exporters: []
-    traces:
-      receivers: [otlp]
-      processors: [memory_limiter, batch]
-      exporters: []
-    logs:
-      receivers: [otlp]
-      processors: [memory_limiter, batch]
-      exporters: []
+    pipelines:
+      metrics:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: []
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: []
+      logs:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: []

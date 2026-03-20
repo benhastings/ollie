@@ -1,44 +1,41 @@
 {{/*
 _helpers.tpl — Shared template helpers for the common observability chart.
 
-All define blocks are prefixed "common." to avoid collisions when this chart
-is used as a dependency.
+When common is rendered as a subchart of an app chart (e.g. grafana),
+.Release.Name is the app release name ("grafana"), so all resource names
+and labels resolve correctly without needing a chart-name suffix.
 */}}
 
 {{/*
-Expand the name of the chart.
+App name — used in labels. Defaults to the release name.
+Override with nameOverride in values.
 */}}
 {{- define "common.name" -}}
-{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
+{{- default .Release.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{/*
-Create a fully-qualified release name, capped at 63 characters.
-The Kubernetes DNS spec mandates names ≤ 63 characters.
+Fully-qualified resource name.
+Uses .Release.Name directly so subchart resources are named "grafana",
+not "grafana-common". Override with fullnameOverride if needed.
 */}}
 {{- define "common.fullname" -}}
 {{- if .Values.fullnameOverride }}
 {{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
 {{- else }}
-{{- $name := default .Chart.Name .Values.nameOverride }}
-{{- if contains $name .Release.Name }}
 {{- .Release.Name | trunc 63 | trimSuffix "-" }}
-{{- else }}
-{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" }}
-{{- end }}
 {{- end }}
 {{- end }}
 
 {{/*
-Create the chart label value: <name>-<version> with '+' replaced by '_'.
+Chart label value: <name>-<version>.
 */}}
 {{- define "common.chart" -}}
 {{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{/*
-Common labels — applied to every resource.
-Includes selector labels plus chart metadata and any global.labels overrides.
+Common labels applied to every resource.
 */}}
 {{- define "common.labels" -}}
 helm.sh/chart: {{ include "common.chart" . }}
@@ -53,8 +50,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 
 {{/*
-Selector labels — used by Service selectors and Deployment matchLabels.
-Must remain stable across upgrades (do NOT include chart version here).
+Selector labels — must be stable across upgrades (no chart version here).
 */}}
 {{- define "common.selectorLabels" -}}
 app.kubernetes.io/name: {{ include "common.name" . }}
@@ -62,7 +58,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{/*
-Resolve the ServiceAccount name for this release.
+ServiceAccount name for the release.
 */}}
 {{- define "common.serviceAccountName" -}}
 {{- if .Values.serviceAccount.create }}
@@ -73,20 +69,21 @@ Resolve the ServiceAccount name for this release.
 {{- end }}
 
 {{/*
-Resolve the target namespace.
-Prefer global.namespace; fall back to the release namespace.
+Target namespace.
+global.namespace flows from any values file to all subcharts automatically.
+Falls back to the Helm release namespace if not set.
 */}}
 {{- define "common.namespace" -}}
-{{- default .Release.Namespace .Values.global.namespace }}
+{{- coalesce .Values.global.namespace .Release.Namespace }}
 {{- end }}
 
 {{/* ============================================================
      OpenTelemetry Collector helpers
+     Used by configmap.yaml when otelCollector.enabled is true.
      ============================================================ */}}
 
 {{/*
-Render the full OTel collector config YAML.
-Called from configmap.yaml when otelCollector.enabled is true.
+Full OTel collector config document rendered into the ConfigMap.
 */}}
 {{- define "common.otelCollectorConfig" -}}
 receivers:
@@ -115,8 +112,7 @@ service:
 {{- end }}
 
 {{/*
-Render the exporters block of the OTel config — only includes enabled exporters.
-Each enabled exporter emits its config stanza.
+Renders only the enabled exporters into the OTel exporters block.
 */}}
 {{- define "common.otelExportersBlock" -}}
 {{- $exp := .Values.otelCollector.exporters }}
@@ -191,16 +187,11 @@ clickhouse:
 {{- end }}
 
 {{/*
-Resolve the exporters list for a given pipeline.
+Resolves the exporter list for a given pipeline.
+If the pipeline's exporters list is non-empty, use it verbatim.
+Otherwise auto-derive from enabled flags.
 
-Args (passed as dict):
-  root     — the top-level template context (.)
-  pipeline — one of: metrics | traces | logs
-
-If the pipeline's exporters list is non-empty, use it verbatim (manual override).
-Otherwise auto-derive from enabled exporters.
-
-Auto-derivation mapping:
+Auto-derivation:
   metrics : victoriametrics, victoriametricsExternal, awsCloudwatch, awsAMP, otlpGrpc
   traces  : tempo, otlpGrpc
   logs    : clickhouse, awsCloudwatch, otlpGrpc
@@ -210,7 +201,6 @@ Auto-derivation mapping:
 {{- $pipeline := .pipeline }}
 {{- $exp := $root.Values.otelCollector.exporters }}
 
-{{- /* Retrieve the configured exporters list for this pipeline */}}
 {{- $configured := list }}
 {{- if eq $pipeline "metrics" }}
 {{- $configured = $root.Values.otelCollector.pipelines.metrics.exporters }}
@@ -220,45 +210,23 @@ Auto-derivation mapping:
 {{- $configured = $root.Values.otelCollector.pipelines.logs.exporters }}
 {{- end }}
 
-{{- /* If explicitly provided, use as-is */}}
 {{- if $configured }}
 {{- toYaml $configured }}
 {{- else }}
-{{- /* Auto-derive */}}
 {{- $derived := list }}
 {{- if eq $pipeline "metrics" }}
-  {{- if $exp.victoriametrics.enabled }}
-    {{- $derived = append $derived "prometheusremotewrite/victoriametrics" }}
-  {{- end }}
-  {{- if $exp.victoriametricsExternal.enabled }}
-    {{- $derived = append $derived "prometheusremotewrite/victoriametricsExternal" }}
-  {{- end }}
-  {{- if $exp.awsCloudwatch.enabled }}
-    {{- $derived = append $derived "awscloudwatch" }}
-  {{- end }}
-  {{- if $exp.awsAMP.enabled }}
-    {{- $derived = append $derived "prometheusremotewrite/awsamp" }}
-  {{- end }}
-  {{- if $exp.otlpGrpc.enabled }}
-    {{- $derived = append $derived "otlp/grpc" }}
-  {{- end }}
+  {{- if $exp.victoriametrics.enabled }}{{- $derived = append $derived "prometheusremotewrite/victoriametrics" }}{{- end }}
+  {{- if $exp.victoriametricsExternal.enabled }}{{- $derived = append $derived "prometheusremotewrite/victoriametricsExternal" }}{{- end }}
+  {{- if $exp.awsCloudwatch.enabled }}{{- $derived = append $derived "awscloudwatch" }}{{- end }}
+  {{- if $exp.awsAMP.enabled }}{{- $derived = append $derived "prometheusremotewrite/awsamp" }}{{- end }}
+  {{- if $exp.otlpGrpc.enabled }}{{- $derived = append $derived "otlp/grpc" }}{{- end }}
 {{- else if eq $pipeline "traces" }}
-  {{- if $exp.tempo.enabled }}
-    {{- $derived = append $derived "otlp/tempo" }}
-  {{- end }}
-  {{- if $exp.otlpGrpc.enabled }}
-    {{- $derived = append $derived "otlp/grpc" }}
-  {{- end }}
+  {{- if $exp.tempo.enabled }}{{- $derived = append $derived "otlp/tempo" }}{{- end }}
+  {{- if $exp.otlpGrpc.enabled }}{{- $derived = append $derived "otlp/grpc" }}{{- end }}
 {{- else if eq $pipeline "logs" }}
-  {{- if $exp.clickhouse.enabled }}
-    {{- $derived = append $derived "clickhouse" }}
-  {{- end }}
-  {{- if $exp.awsCloudwatch.enabled }}
-    {{- $derived = append $derived "awscloudwatch" }}
-  {{- end }}
-  {{- if $exp.otlpGrpc.enabled }}
-    {{- $derived = append $derived "otlp/grpc" }}
-  {{- end }}
+  {{- if $exp.clickhouse.enabled }}{{- $derived = append $derived "clickhouse" }}{{- end }}
+  {{- if $exp.awsCloudwatch.enabled }}{{- $derived = append $derived "awscloudwatch" }}{{- end }}
+  {{- if $exp.otlpGrpc.enabled }}{{- $derived = append $derived "otlp/grpc" }}{{- end }}
 {{- end }}
 {{- toYaml $derived }}
 {{- end }}

@@ -1,9 +1,3 @@
-{{/*
-Renders a Service for any observability stack app.
-Call from an app chart's templates/service.yaml:
-  {{- include "common.service" . }}
-*/}}
-{{- define "common.service" -}}
 apiVersion: v1
 kind: Service
 metadata:
@@ -30,4 +24,3 @@ spec:
     {{- end }}
   selector:
     {{- include "common.selectorLabels" . | nindent 4 }}
-{{- end }}

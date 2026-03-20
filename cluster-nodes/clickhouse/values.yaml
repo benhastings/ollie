@@ -1,161 +1,60 @@
 # cluster-nodes/clickhouse/values.yaml
 #
-# Complete values for the ClickHouse application.
-# Global defaults are documented in helm-templates/common/values.yaml.
+# App-specific overrides for ClickHouse.
+# All values live under "common:" — the subchart name.
+# Keys omitted here inherit from helm-templates/common/values.yaml.
 #
-# Required pre-created Secrets in the target namespace:
+# Required pre-created Secrets:
 #   clickhouse-secrets  — keys: username, password
 
-# ==============================================================================
-# Global settings
-# ==============================================================================
-global:
-  namespace: "observability"
-  labels: {}
-  annotations: {}
+common:
+  image:
+    repository: clickhouse/clickhouse-server
+    tag: "24.3"
 
-nameOverride: ""
-fullnameOverride: ""
+  service:
+    port: 8123
+    targetPort: 8123
+    extraPorts:
+      - name: native
+        port: 9000
+        targetPort: 9000
+        protocol: TCP
 
-# ==============================================================================
-# Image
-# ==============================================================================
-image:
-  repository: clickhouse/clickhouse-server
-  tag: "24.3"
-  pullPolicy: IfNotPresent
+  persistence:
+    enabled: true
+    size: "50Gi"
+    mountPath: "/var/lib/clickhouse"
 
-imagePullSecrets: []
+  resources:
+    requests:
+      cpu: "500m"
+      memory: "1Gi"
+    limits:
+      cpu: "2000m"
+      memory: "4Gi"
 
-# ==============================================================================
-# Replica / strategy
-# ==============================================================================
-replicaCount: 1
+  livenessProbe:
+    httpGet:
+      path: /ping
+      port: http
+    initialDelaySeconds: 30
+    periodSeconds: 15
+    timeoutSeconds: 5
+    failureThreshold: 3
 
-strategy:
-  type: RollingUpdate
-  rollingUpdate:
-    maxSurge: 1
-    maxUnavailable: 0
+  readinessProbe:
+    httpGet:
+      path: /ping
+      port: http
+    initialDelaySeconds: 10
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 3
 
-# ==============================================================================
-# Service account
-# ==============================================================================
-serviceAccount:
-  create: true
-  name: ""
-  annotations: {}
+  envFrom:
+    - secretRef:
+        name: clickhouse-secrets
 
-# ==============================================================================
-# Service
-# ==============================================================================
-service:
-  type: ClusterIP
-  port: 8123
-  targetPort: 8123
-  extraPorts:
-    # Native TCP protocol (used by ClickHouse clients and replication)
-    - name: native
-      port: 9000
-      targetPort: 9000
-      protocol: TCP
-  annotations: {}
-
-# ==============================================================================
-# Ingress — not exposed externally by default
-# ==============================================================================
-ingress:
-  enabled: false
-  className: ""
-  annotations: {}
-  hosts: []
-  tls: []
-
-# ==============================================================================
-# Resources
-# ==============================================================================
-resources:
-  requests:
-    cpu: "500m"
-    memory: "1Gi"
-  limits:
-    cpu: "2000m"
-    memory: "4Gi"
-
-# ==============================================================================
-# ConfigMap — not used (ClickHouse config managed by the image defaults)
-# ==============================================================================
-configMap:
-  enabled: false
-  data: {}
-
-# ==============================================================================
-# Environment variables
-# ==============================================================================
-env: {}
-
-# Credentials mounted from a pre-created Secret.
-# Secret must have keys: username, password
-envFrom:
-  - secretRef:
-      name: clickhouse-secrets
-
-# ==============================================================================
-# Volumes / mounts
-# ==============================================================================
-volumes: []
-volumeMounts: []
-
-# ==============================================================================
-# Persistence
-# ==============================================================================
-persistence:
-  enabled: true
-  storageClass: ""
-  accessMode: ReadWriteOnce
-  size: "50Gi"
-  mountPath: "/var/lib/clickhouse"
-  existingClaim: ""
-  annotations: {}
-
-# ==============================================================================
-# Pod configuration
-# ==============================================================================
-podAnnotations: {}
-podLabels: {}
-
-podSecurityContext:
-  fsGroup: 101
-
-securityContext: {}
-
-nodeSelector: {}
-tolerations: []
-affinity: {}
-
-# ==============================================================================
-# Health probes
-# ==============================================================================
-livenessProbe:
-  httpGet:
-    path: /ping
-    port: http
-  initialDelaySeconds: 30
-  periodSeconds: 15
-  timeoutSeconds: 5
-  failureThreshold: 3
-
-readinessProbe:
-  httpGet:
-    path: /ping
-    port: http
-  initialDelaySeconds: 10
-  periodSeconds: 5
-  timeoutSeconds: 3
-  failureThreshold: 3
-
-# ==============================================================================
-# OTel collector — not used by ClickHouse
-# ==============================================================================
-otelCollector:
-  enabled: false
+  podSecurityContext:
+    fsGroup: 101

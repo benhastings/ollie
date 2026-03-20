@@ -150,6 +150,9 @@ resources:
 # ==============================================================================
 configMap:
   enabled: false
+  # If set, automatically mounts the ConfigMap into the container at this path.
+  # The volume name is "config" and references the release's ConfigMap by name.
+  mountPath: ""
   data: {}
   #  my-config.yaml: |
   #    key: value

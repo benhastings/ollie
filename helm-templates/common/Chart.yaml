@@ -6,7 +6,7 @@ description: >
   otel-collector) reference this chart as their Helm source in ArgoCD.
   Per-app behaviour is driven entirely through values files — no app
   has its own templates/ directory.
-type: library
+type: application
 version: 0.1.0
 appVersion: "1.0.0"
 keywords:

@@ -1,147 +1,49 @@
 # cluster-nodes/victoriametrics/values.yaml
 #
-# Complete values for the VictoriaMetrics (single-node) application.
-# Global defaults are documented in helm-templates/common/values.yaml.
+# App-specific overrides for VictoriaMetrics (single-node).
+# All values live under "common:" — the subchart name.
+# Keys omitted here inherit from helm-templates/common/values.yaml.
 
-# ==============================================================================
-# Global settings
-# ==============================================================================
-global:
-  namespace: "observability"
-  labels: {}
-  annotations: {}
+common:
+  image:
+    repository: victoriametrics/victoria-metrics
+    tag: "v1.100.0"
 
-nameOverride: ""
-fullnameOverride: ""
+  service:
+    port: 8428
+    targetPort: 8428
 
-# ==============================================================================
-# Image
-# ==============================================================================
-image:
-  repository: victoriametrics/victoria-metrics
-  tag: "v1.100.0"
-  pullPolicy: IfNotPresent
+  persistence:
+    enabled: true
+    size: "20Gi"
+    mountPath: "/storage"
 
-imagePullSecrets: []
+  resources:
+    requests:
+      cpu: "200m"
+      memory: "512Mi"
+    limits:
+      cpu: "1000m"
+      memory: "2Gi"
 
-# ==============================================================================
-# Replica / strategy
-# ==============================================================================
-replicaCount: 1
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: http
+    initialDelaySeconds: 30
+    periodSeconds: 15
+    timeoutSeconds: 5
+    failureThreshold: 3
 
-strategy:
-  type: RollingUpdate
-  rollingUpdate:
-    maxSurge: 1
-    maxUnavailable: 0
+  readinessProbe:
+    httpGet:
+      path: /health
+      port: http
+    initialDelaySeconds: 10
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 3
 
-# ==============================================================================
-# Service account
-# ==============================================================================
-serviceAccount:
-  create: true
-  name: ""
-  annotations: {}
-
-# ==============================================================================
-# Service
-# ==============================================================================
-service:
-  type: ClusterIP
-  port: 8428
-  targetPort: 8428
-  extraPorts: []
-  annotations: {}
-
-# ==============================================================================
-# Ingress — not exposed externally by default
-# ==============================================================================
-ingress:
-  enabled: false
-  className: ""
-  annotations: {}
-  hosts: []
-  tls: []
-
-# ==============================================================================
-# Resources
-# ==============================================================================
-resources:
-  requests:
-    cpu: "200m"
-    memory: "512Mi"
-  limits:
-    cpu: "1000m"
-    memory: "2Gi"
-
-# ==============================================================================
-# ConfigMap — not used
-# ==============================================================================
-configMap:
-  enabled: false
-  data: {}
-
-# ==============================================================================
-# Environment variables
-# ==============================================================================
-env:
-  VM_retentionPeriod: "3"        # months of data to retain
-  VM_storageDataPath: "/storage"
-
-envFrom: []
-
-# ==============================================================================
-# Volumes / mounts
-# ==============================================================================
-volumes: []
-volumeMounts: []
-
-# ==============================================================================
-# Persistence
-# ==============================================================================
-persistence:
-  enabled: true
-  storageClass: ""
-  accessMode: ReadWriteOnce
-  size: "20Gi"
-  mountPath: "/storage"
-  existingClaim: ""
-  annotations: {}
-
-# ==============================================================================
-# Pod configuration
-# ==============================================================================
-podAnnotations: {}
-podLabels: {}
-podSecurityContext: {}
-securityContext: {}
-nodeSelector: {}
-tolerations: []
-affinity: {}
-
-# ==============================================================================
-# Health probes
-# ==============================================================================
-livenessProbe:
-  httpGet:
-    path: /health
-    port: http
-  initialDelaySeconds: 30
-  periodSeconds: 15
-  timeoutSeconds: 5
-  failureThreshold: 3
-
-readinessProbe:
-  httpGet:
-    path: /health
-    port: http
-  initialDelaySeconds: 10
-  periodSeconds: 5
-  timeoutSeconds: 3
-  failureThreshold: 3
-
-# ==============================================================================
-# OTel collector — not used by VictoriaMetrics
-# ==============================================================================
-otelCollector:
-  enabled: false
+  env:
+    VM_retentionPeriod: "3"
+    VM_storageDataPath: "/storage"

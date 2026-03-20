@@ -1,181 +1,87 @@
 # cluster-nodes/tempo/values.yaml
 #
-# Complete values for the Grafana Tempo application.
-# Global defaults are documented in helm-templates/common/values.yaml.
+# App-specific overrides for Grafana Tempo.
+# All values live under "common:" — the subchart name.
+# Keys omitted here inherit from helm-templates/common/values.yaml.
+#
+# configMap.mountPath causes common's deployment.yaml to automatically
+# mount the ConfigMap at /etc/tempo — no manual volumes/volumeMounts needed.
 
-# ==============================================================================
-# Global settings
-# ==============================================================================
-global:
-  namespace: "observability"
-  labels: {}
-  annotations: {}
+common:
+  image:
+    repository: grafana/tempo
+    tag: "2.4.1"
 
-nameOverride: ""
-fullnameOverride: ""
+  service:
+    port: 3200
+    targetPort: 3200
+    extraPorts:
+      - name: otlp-grpc
+        port: 4317
+        targetPort: 4317
+        protocol: TCP
+      - name: otlp-http
+        port: 4318
+        targetPort: 4318
+        protocol: TCP
 
-# ==============================================================================
-# Image
-# ==============================================================================
-image:
-  repository: grafana/tempo
-  tag: "2.4.1"
-  pullPolicy: IfNotPresent
+  persistence:
+    enabled: true
+    size: "20Gi"
+    mountPath: "/var/tempo"
 
-imagePullSecrets: []
+  # ConfigMap contains the Tempo server config.
+  # mountPath triggers automatic volume/volumeMount in the Deployment.
+  configMap:
+    enabled: true
+    mountPath: "/etc/tempo"
+    data:
+      tempo.yaml: |
+        server:
+          http_listen_port: 3200
+        distributor:
+          receivers:
+            otlp:
+              protocols:
+                grpc:
+                  endpoint: "0.0.0.0:4317"
+                http:
+                  endpoint: "0.0.0.0:4318"
+        ingester:
+          max_block_duration: 5m
+        compactor:
+          compaction:
+            block_retention: 48h
+        storage:
+          trace:
+            backend: local
+            local:
+              path: /var/tempo/blocks
+            wal:
+              path: /var/tempo/wal
 
-# ==============================================================================
-# Replica / strategy
-# ==============================================================================
-replicaCount: 1
+  resources:
+    requests:
+      cpu: "200m"
+      memory: "512Mi"
+    limits:
+      cpu: "1000m"
+      memory: "2Gi"
 
-strategy:
-  type: RollingUpdate
-  rollingUpdate:
-    maxSurge: 1
-    maxUnavailable: 0
+  livenessProbe:
+    httpGet:
+      path: /ready
+      port: http
+    initialDelaySeconds: 30
+    periodSeconds: 15
+    timeoutSeconds: 5
+    failureThreshold: 3
 
-# ==============================================================================
-# Service account
-# ==============================================================================
-serviceAccount:
-  create: true
-  name: ""
-  annotations: {}
-
-# ==============================================================================
-# Service
-# ==============================================================================
-service:
-  type: ClusterIP
-  port: 3200
-  targetPort: 3200
-  extraPorts:
-    - name: otlp-grpc
-      port: 4317
-      targetPort: 4317
-      protocol: TCP
-    - name: otlp-http
-      port: 4318
-      targetPort: 4318
-      protocol: TCP
-  annotations: {}
-
-# ==============================================================================
-# Ingress — not exposed externally by default
-# ==============================================================================
-ingress:
-  enabled: false
-  className: ""
-  annotations: {}
-  hosts: []
-  tls: []
-
-# ==============================================================================
-# Resources
-# ==============================================================================
-resources:
-  requests:
-    cpu: "200m"
-    memory: "512Mi"
-  limits:
-    cpu: "1000m"
-    memory: "2Gi"
-
-# ==============================================================================
-# ConfigMap — contains the Tempo server config
-# ==============================================================================
-configMap:
-  enabled: true
-  data:
-    tempo.yaml: |
-      server:
-        http_listen_port: 3200
-      distributor:
-        receivers:
-          otlp:
-            protocols:
-              grpc:
-                endpoint: "0.0.0.0:4317"
-              http:
-                endpoint: "0.0.0.0:4318"
-      ingester:
-        max_block_duration: 5m
-      compactor:
-        compaction:
-          block_retention: 48h
-      storage:
-        trace:
-          backend: local
-          local:
-            path: /var/tempo/blocks
-          wal:
-            path: /var/tempo/wal
-
-# ==============================================================================
-# Environment variables
-# ==============================================================================
-env: {}
-envFrom: []
-
-# ==============================================================================
-# Volumes / mounts — mount the Tempo config
-# ==============================================================================
-volumes:
-  - name: tempo-config
-    configMap:
-      name: tempo
-
-volumeMounts:
-  - name: tempo-config
-    mountPath: /etc/tempo
-
-# ==============================================================================
-# Persistence
-# ==============================================================================
-persistence:
-  enabled: true
-  storageClass: ""
-  accessMode: ReadWriteOnce
-  size: "20Gi"
-  mountPath: "/var/tempo"
-  existingClaim: ""
-  annotations: {}
-
-# ==============================================================================
-# Pod configuration
-# ==============================================================================
-podAnnotations: {}
-podLabels: {}
-podSecurityContext: {}
-securityContext: {}
-nodeSelector: {}
-tolerations: []
-affinity: {}
-
-# ==============================================================================
-# Health probes
-# ==============================================================================
-livenessProbe:
-  httpGet:
-    path: /ready
-    port: http
-  initialDelaySeconds: 30
-  periodSeconds: 15
-  timeoutSeconds: 5
-  failureThreshold: 3
-
-readinessProbe:
-  httpGet:
-    path: /ready
-    port: http
-  initialDelaySeconds: 10
-  periodSeconds: 5
-  timeoutSeconds: 3
-  failureThreshold: 3
-
-# ==============================================================================
-# OTel collector — not used by Tempo
-# ==============================================================================
-otelCollector:
-  enabled: false
+  readinessProbe:
+    httpGet:
+      path: /ready
+      port: http
+    initialDelaySeconds: 10
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 3
