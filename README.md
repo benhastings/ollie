@@ -19,128 +19,136 @@ observability stack via ArgoCD App-of-Apps.
 
 ```
 .
+├── charts/                            # Individual application Helm charts
+│   ├── grafana/
+│   │   ├── Chart.yaml                 # Depends on helm-templates/common
+│   │   ├── values.yaml                # App-specific configuration
+│   │   └── templates/                 # Thin wrappers — call common defines
+│   │       ├── deployment.yaml        # {{- include "common.deployment" . }}
+│   │       ├── service.yaml
+│   │       ├── configmap.yaml
+│   │       ├── serviceaccount.yaml
+│   │       ├── ingress.yaml
+│   │       └── pvc.yaml
+│   ├── clickhouse/
+│   ├── victoriametrics/
+│   ├── tempo/
+│   └── otel-collector/
+│
 ├── cluster-configs/
 │   ├── dev/
-│   │   ├── app-of-apps.yaml      # ArgoCD Application resources — one per component
-│   │   └── values-override.yaml  # Dev environment overrides
-│   └── prod/
-│       ├── app-of-apps.yaml
-│       └── values-override.yaml
-│
-├── cluster-nodes/
-│   ├── grafana/values.yaml           # App-specific overrides only
-│   ├── clickhouse/values.yaml
-│   ├── victoriametrics/values.yaml
-│   ├── tempo/values.yaml
-│   └── otel-collector/values.yaml
+│   │   └── app-of-apps.yaml           # ArgoCD Applications — dev env
+│   ├── prod/
+│   │   └── app-of-apps.yaml           # ArgoCD Applications — prod env
+│   └── overrides/
+│       ├── values-dev.yaml            # Dev environment overrides
+│       └── values-prod.yaml           # Prod environment overrides
 │
 └── helm-templates/
     └── common/
-        ├── Chart.yaml
-        ├── values.yaml            # Source of truth for all defaults
+        ├── Chart.yaml                 # type: library
+        ├── values.yaml                # Global defaults — source of truth
         └── templates/
-            ├── deployment.yaml
-            ├── service.yaml
-            ├── configmap.yaml
-            ├── serviceaccount.yaml
-            ├── ingress.yaml
-            ├── pvc.yaml
-            └── _helpers.tpl
+            ├── _helpers.tpl           # name / label / namespace helpers
+            ├── _deployment.tpl        # define "common.deployment"
+            ├── _service.tpl           # define "common.service"
+            ├── _configmap.tpl         # define "common.configmap"
+            ├── _serviceaccount.tpl    # define "common.serviceaccount"
+            ├── _ingress.tpl           # define "common.ingress"
+            └── _pvc.tpl               # define "common.pvc"
 ```
 
 ---
 
 ## Architecture
 
-### Single Common Chart
+### Three-tier values hierarchy
 
-`helm-templates/common` is the only Helm chart in this repo. All five applications
-reference it as their ArgoCD source. There are no per-app `templates/` directories.
+| Tier | File | Role | Precedence |
+|------|------|------|-----------|
+| 1 — Global defaults | `helm-templates/common/values.yaml` | All supported fields with sensible defaults. Source of truth for what each field does. | Reference |
+| 2 — App config | `charts/<app>/values.yaml` | App-specific values (image, ports, probes, OTel config). Auto-loaded by Helm as chart defaults. | Base |
+| 3 — Env overrides | `cluster-configs/overrides/values-<env>.yaml` | Environment-specific overrides (namespace, resources, external exporters). Applied via ArgoCD `valueFiles`. | Highest |
 
-Each application is differentiated entirely through values files:
+**Precedence:** app chart defaults < env override file.
 
+The app chart's `values.yaml` is self-contained and correct on its own. The env
+override only changes what differs between environments (namespace, resource sizes,
+which OTel exporters are active).
+
+### Library chart
+
+`helm-templates/common` is a **Helm library chart** (`type: library`). It provides:
+
+- Shared template definitions (`_deployment.tpl`, `_service.tpl`, …) callable from
+  any app chart via `{{- include "common.deployment" . }}`
+- Documented global defaults in `values.yaml` — the canonical reference for every
+  supported field
+
+Each app chart in `charts/` lists `common` as a dependency. Running
+`helm dependency update charts/<app>` packages the library and makes its templates
+available. Each app chart's `templates/` contains only thin one-liner wrappers.
+
+### Dependency setup
+
+```bash
+# Run once per app chart (or after updating Chart.yaml)
+for app in grafana clickhouse victoriametrics tempo otel-collector; do
+  helm dependency update charts/$app
+done
 ```
-helm-templates/common/values.yaml          ← all defaults
-  + cluster-nodes/<app>/values.yaml        ← app-specific overrides
-    + cluster-configs/<env>/values-override.yaml  ← environment overrides
-```
 
-ArgoCD `Application` resources in `cluster-configs/<env>/app-of-apps.yaml` wire
-these three layers together via `spec.source.helm.valueFiles`.
-
-### Values Hierarchy
-
-| Layer | File | Precedence |
-|-------|------|-----------|
-| Common defaults | `helm-templates/common/values.yaml` | Lowest |
-| App overrides | `cluster-nodes/<app>/values.yaml` | Middle |
-| Env overrides | `cluster-configs/<env>/values-override.yaml` | Highest |
-
-**Rule:** Only set a value in `cluster-nodes/<app>/values.yaml` if it differs from
-the common default. Only set a value in the env override if it differs from the
-app-level value.
+Commit the generated `Chart.lock` files. The `charts/*/charts/` tarballs are
+gitignored.
 
 ---
 
-## Single-Click Install
+## Single-click install
 
 ### Prerequisites
 
-1. A Kubernetes cluster with ArgoCD installed.
-2. An ArgoCD project named `observability` (or edit `spec.project` in the
+1. Kubernetes cluster with ArgoCD installed.
+2. ArgoCD project named `observability` (or edit `spec.project` in the
    `app-of-apps.yaml` files).
-3. The target namespace pre-created:
+3. Target namespace:
    ```bash
    kubectl create namespace observability-dev   # or observability-prod
    ```
-4. Required Secrets pre-created in the target namespace (see
-   [Secrets](#secrets-reference) below).
-5. The `REPO_URL` placeholder in `app-of-apps.yaml` replaced with your actual
-   Git repository URL.
+4. Required Secrets pre-created in the target namespace (see [Secrets](#secrets-reference)).
+5. `REPO_URL` replaced with your actual Git repository URL in the
+   `app-of-apps.yaml` files.
+6. `helm dependency update` run for each app chart (or `Chart.lock` committed).
 
 ### Deploy
 
 ```bash
-# Replace REPO_URL in the manifest first, then:
 kubectl apply -f cluster-configs/dev/app-of-apps.yaml
 ```
 
-ArgoCD will discover all five `Application` resources and begin reconciling the
-full observability stack. Self-heal is enabled — any drift from the desired state
-is corrected automatically.
+ArgoCD reconciles all five `Application` resources and self-heals any drift.
 
 ---
 
-## Adding a New Environment
+## Adding a new environment
 
-1. Create a new directory: `cluster-configs/<env-name>/`
-2. Copy and edit `values-override.yaml` from an existing environment:
-   ```bash
-   cp cluster-configs/dev/values-override.yaml cluster-configs/staging/values-override.yaml
-   # Edit namespace, resources, ingress, and otel exporter toggles
-   ```
-3. Copy and edit `app-of-apps.yaml`:
-   ```bash
-   cp cluster-configs/dev/app-of-apps.yaml cluster-configs/staging/app-of-apps.yaml
-   # Update: metadata.name suffix, environment label, valueFiles paths, destination.namespace
-   ```
-4. Pre-create required Secrets in the new namespace.
-5. Apply:
-   ```bash
-   kubectl apply -f cluster-configs/staging/app-of-apps.yaml
-   ```
+1. Create `cluster-configs/overrides/values-<env>.yaml` by copying from an
+   existing env and adjusting namespace, resources, and OTel exporter toggles.
+2. Create `cluster-configs/<env>/app-of-apps.yaml` by copying from `dev/` and
+   updating `metadata.name` suffixes, `environment` labels,
+   `valueFiles` paths, and `destination.namespace`.
+3. Pre-create the required Secrets in the new namespace.
+4. Apply: `kubectl apply -f cluster-configs/<env>/app-of-apps.yaml`
 
 ---
 
-## Enabling / Disabling OTel Exporters
+## Enabling / disabling OTel exporters
 
-All exporter routing is driven from `otelCollector.exporters` values. The collector
-config YAML is auto-generated at render time — you never edit a raw OTel config file.
+All exporter routing is driven from values — the OTel collector config YAML is
+auto-generated at render time.
 
-### Toggle an exporter
+### Toggle in an env override
 
-In `cluster-configs/<env>/values-override.yaml`:
-
+`cluster-configs/overrides/values-prod.yaml`:
 ```yaml
 otelCollector:
   exporters:
@@ -148,25 +156,25 @@ otelCollector:
       enabled: true
       endpoint: "https://external-vm.example.com/api/v1/write"
       auth:
-        bearerTokenSecretRef: "vm-external-auth"   # pre-create this Secret
+        bearerTokenSecretRef: "vm-external-auth"
     awsAMP:
-      enabled: false
+      enabled: true
+      endpoint: "https://aps-workspaces.us-east-1.amazonaws.com/..."
+      region: "us-east-1"
 ```
 
 ### Auto-derived pipeline mapping
 
-When `exporters: []` (empty, the default), pipelines are populated automatically:
+When a pipeline's `exporters` list is empty (the default), the active exporters
+are derived automatically:
 
-| Pipeline | Auto-includes when enabled |
-|----------|---------------------------|
+| Pipeline | Auto-populated from |
+|----------|---------------------|
 | `metrics` | victoriametrics, victoriametricsExternal, awsCloudwatch, awsAMP, otlpGrpc |
 | `traces` | tempo, otlpGrpc |
 | `logs` | clickhouse, awsCloudwatch, otlpGrpc |
 
-### Override pipelines manually
-
-To override auto-derivation, provide an explicit exporter list:
-
+Override by providing an explicit list:
 ```yaml
 otelCollector:
   pipelines:
@@ -178,10 +186,10 @@ otelCollector:
 
 ---
 
-## Secrets Reference
+## Secrets reference
 
-All credentials use `secretRef` patterns. Secrets must be pre-created in the
-target namespace before deploying. Never put secret values inline in values files.
+All credentials use `secretRef`/`envFrom` — never inline values. Pre-create
+these Secrets in the target namespace before deploying.
 
 | Secret name | Required by | Keys |
 |-------------|-------------|------|
@@ -191,37 +199,25 @@ target namespace before deploying. Never put secret values inline in values file
 | `vm-external-auth` | otel-collector → victoriametricsExternal | `token` |
 | `otlp-grpc-auth` | otel-collector → otlpGrpc (optional) | `token` |
 
-### Example Secret creation
-
 ```bash
-# Grafana admin credentials
 kubectl create secret generic grafana-secrets \
   --from-literal=admin-user=admin \
-  --from-literal=admin-password='<your-password>' \
+  --from-literal=admin-password='<password>' \
   -n observability-dev
 
-# ClickHouse credentials (used by ClickHouse pod and otel-collector)
 kubectl create secret generic clickhouse-secrets \
   --from-literal=username=default \
-  --from-literal=password='<your-password>' \
+  --from-literal=password='<password>' \
   -n observability-dev
 
 kubectl create secret generic clickhouse-otel-auth \
   --from-literal=username=otel \
-  --from-literal=password='<your-password>' \
+  --from-literal=password='<password>' \
   -n observability-dev
-
-# External VictoriaMetrics bearer token (prod only)
-kubectl create secret generic vm-external-auth \
-  --from-literal=token='<your-bearer-token>' \
-  -n observability-prod
 ```
 
-### AWS AMP (Amazon Managed Prometheus)
-
-AWS AMP uses IAM for auth. No Secret is needed. Instead, annotate the
-ServiceAccount with your IRSA role ARN in the env override:
-
+AWS AMP auth uses IRSA — annotate the otel-collector `serviceAccount` in the
+env override:
 ```yaml
 serviceAccount:
   annotations:
@@ -233,38 +229,43 @@ serviceAccount:
 ## Linting
 
 ```bash
-# Lint the chart with app-specific values
-helm lint helm-templates/common \
-  -f cluster-nodes/grafana/values.yaml \
-  -f cluster-configs/dev/values-override.yaml
+# Update dependencies first
+helm dependency update charts/grafana
 
-helm lint helm-templates/common \
-  -f cluster-nodes/otel-collector/values.yaml \
-  -f cluster-configs/prod/values-override.yaml
+# Lint with env override
+helm lint charts/grafana -f cluster-configs/overrides/values-dev.yaml
+helm lint charts/otel-collector -f cluster-configs/overrides/values-prod.yaml
+
+# Template render (dry-run)
+helm template grafana charts/grafana -f cluster-configs/overrides/values-dev.yaml
 ```
 
 ---
 
-## Extending the Chart
+## Extending the chart
 
-### Add a new configurable field
+### Add a field to all apps
 
-1. Add the field with a default and inline documentation to
-   `helm-templates/common/values.yaml`.
-2. Reference it in the appropriate template file.
-3. Override it in `cluster-nodes/<app>/values.yaml` only if the app needs a
-   non-default value.
+1. Add the field with default + documentation to `helm-templates/common/values.yaml`.
+2. Reference it in the appropriate `_*.tpl` template in `helm-templates/common/templates/`.
+3. Update any app chart's `values.yaml` that needs a non-default value.
 
 ### Add a new OTel exporter
 
-1. Add an entry under `otelCollector.exporters` in `values.yaml`:
-   ```yaml
-   myExporter:
-     enabled: false
-     endpoint: ""
-   ```
-2. Add its config stanza to the `common.otelExportersBlock` define in
-   `templates/_helpers.tpl`.
-3. Add it to the appropriate pipeline mapping in
-   `common.otelPipelineExporters`.
-4. Enable it per environment in `cluster-configs/<env>/values-override.yaml`.
+1. Add an entry under `otelCollector.exporters` in `charts/otel-collector/values.yaml`
+   and `helm-templates/common/values.yaml`.
+2. Add its config stanza to `common.otelExportersBlock` in
+   `helm-templates/common/templates/_helpers.tpl`.
+3. Add it to the auto-derivation logic in `common.otelPipelineExporters`.
+4. Enable it per environment in `cluster-configs/overrides/values-<env>.yaml`.
+
+### Add a new app chart
+
+```bash
+mkdir -p charts/myapp/templates
+cd charts/myapp
+
+# Create Chart.yaml with common as dependency, values.yaml with app config,
+# and thin template wrappers (copy from charts/grafana/templates/)
+helm dependency update .
+```

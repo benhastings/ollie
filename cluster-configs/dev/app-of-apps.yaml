@@ -1,25 +1,18 @@
 # cluster-configs/dev/app-of-apps.yaml
 #
-# Apply this file to your cluster to deploy the full observability stack to dev:
+# Apply this file to deploy the full observability stack to dev:
 #
 #   kubectl apply -f cluster-configs/dev/app-of-apps.yaml
 #
-# ArgoCD will reconcile all five Application resources and self-heal them.
-#
 # Prerequisites:
-#   - ArgoCD installed in the cluster
-#   - The "observability" ArgoCD project exists (or change spec.project below)
-#   - The target namespace exists:
-#       kubectl create namespace observability-dev
-#   - Required Secrets pre-created in observability-dev:
-#       grafana-secrets         — keys: admin-user, admin-password
-#       clickhouse-secrets      — keys: username, password
-#       clickhouse-otel-auth    — keys: username, password
+#   - ArgoCD installed; project "observability" exists
+#   - Namespace pre-created: kubectl create namespace observability-dev
+#   - helm dependency update run for each chart (or Chart.lock committed)
+#   - Required Secrets pre-created in observability-dev (see README)
 #
-# IMPORTANT: Replace REPO_URL with the actual Git repository URL.
+# IMPORTANT: Replace REPO_URL with your actual Git repository URL.
 
 ---
-# Grafana
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -32,16 +25,14 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: observability
-
   source:
     repoURL: REPO_URL
     targetRevision: HEAD
-    path: helm-templates/common
+    path: charts/grafana
     helm:
       releaseName: grafana
       valueFiles:
-        - ../../../cluster-nodes/grafana/values.yaml
-        - ../../../cluster-configs/dev/values-override.yaml
+        - ../../cluster-configs/overrides/values-dev.yaml
       values: |
         ingress:
           hosts:
@@ -49,11 +40,9 @@ spec:
               paths:
                 - path: /
                   pathType: Prefix
-
   destination:
     server: https://kubernetes.default.svc
     namespace: observability-dev
-
   syncPolicy:
     automated:
       prune: true
@@ -63,7 +52,6 @@ spec:
       - ServerSideApply=true
 
 ---
-# ClickHouse
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -76,21 +64,17 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: observability
-
   source:
     repoURL: REPO_URL
     targetRevision: HEAD
-    path: helm-templates/common
+    path: charts/clickhouse
     helm:
       releaseName: clickhouse
       valueFiles:
-        - ../../../cluster-nodes/clickhouse/values.yaml
-        - ../../../cluster-configs/dev/values-override.yaml
-
+        - ../../cluster-configs/overrides/values-dev.yaml
   destination:
     server: https://kubernetes.default.svc
     namespace: observability-dev
-
   syncPolicy:
     automated:
       prune: true
@@ -100,7 +84,6 @@ spec:
       - ServerSideApply=true
 
 ---
-# VictoriaMetrics
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -113,21 +96,17 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: observability
-
   source:
     repoURL: REPO_URL
     targetRevision: HEAD
-    path: helm-templates/common
+    path: charts/victoriametrics
     helm:
       releaseName: victoriametrics
       valueFiles:
-        - ../../../cluster-nodes/victoriametrics/values.yaml
-        - ../../../cluster-configs/dev/values-override.yaml
-
+        - ../../cluster-configs/overrides/values-dev.yaml
   destination:
     server: https://kubernetes.default.svc
     namespace: observability-dev
-
   syncPolicy:
     automated:
       prune: true
@@ -137,7 +116,6 @@ spec:
       - ServerSideApply=true
 
 ---
-# Tempo
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -150,21 +128,17 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: observability
-
   source:
     repoURL: REPO_URL
     targetRevision: HEAD
-    path: helm-templates/common
+    path: charts/tempo
     helm:
       releaseName: tempo
       valueFiles:
-        - ../../../cluster-nodes/tempo/values.yaml
-        - ../../../cluster-configs/dev/values-override.yaml
-
+        - ../../cluster-configs/overrides/values-dev.yaml
   destination:
     server: https://kubernetes.default.svc
     namespace: observability-dev
-
   syncPolicy:
     automated:
       prune: true
@@ -174,7 +148,6 @@ spec:
       - ServerSideApply=true
 
 ---
-# OpenTelemetry Collector
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -187,21 +160,17 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: observability
-
   source:
     repoURL: REPO_URL
     targetRevision: HEAD
-    path: helm-templates/common
+    path: charts/otel-collector
     helm:
       releaseName: otel-collector
       valueFiles:
-        - ../../../cluster-nodes/otel-collector/values.yaml
-        - ../../../cluster-configs/dev/values-override.yaml
-
+        - ../../cluster-configs/overrides/values-dev.yaml
   destination:
     server: https://kubernetes.default.svc
     namespace: observability-dev
-
   syncPolicy:
     automated:
       prune: true

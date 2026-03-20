@@ -1,0 +1,11 @@
+apiVersion: v2
+name: clickhouse
+description: ClickHouse long-term log and event storage — observability stack
+type: application
+version: 0.1.0
+appVersion: "24.3"
+
+dependencies:
+  - name: common
+    version: "0.1.0"
+    repository: "file://../../helm-templates/common"

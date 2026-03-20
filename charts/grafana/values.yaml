@@ -1,0 +1,167 @@
+# charts/grafana/values.yaml
+#
+# Complete values for the Grafana application.
+# Global defaults (resource limits, service type, etc.) are defined in
+# helm-templates/common/values.yaml and documented there. Only values
+# that Grafana needs to set or override are included here.
+#
+# Required pre-created Secrets in the target namespace:
+#   grafana-secrets  — keys: admin-user, admin-password
+
+# ==============================================================================
+# Global settings
+# ==============================================================================
+global:
+  namespace: "observability"
+  labels: {}
+  annotations: {}
+
+nameOverride: ""
+fullnameOverride: ""
+
+# ==============================================================================
+# Image
+# ==============================================================================
+image:
+  repository: grafana/grafana
+  tag: "10.4.2"
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# ==============================================================================
+# Replica / strategy
+# ==============================================================================
+replicaCount: 1
+
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0
+
+# ==============================================================================
+# Service account
+# ==============================================================================
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+# ==============================================================================
+# Service
+# ==============================================================================
+service:
+  type: ClusterIP
+  port: 3000
+  targetPort: 3000
+  extraPorts: []
+  annotations: {}
+
+# ==============================================================================
+# Ingress
+# ==============================================================================
+ingress:
+  enabled: true
+  className: ""
+  annotations: {}
+  hosts: []
+  # - host: grafana.example.com
+  #   paths:
+  #     - path: /
+  #       pathType: Prefix
+  tls: []
+
+# ==============================================================================
+# Resources
+# ==============================================================================
+resources:
+  requests:
+    cpu: "100m"
+    memory: "256Mi"
+  limits:
+    cpu: "500m"
+    memory: "512Mi"
+
+# ==============================================================================
+# ConfigMap — not used for Grafana (config is baked into the image / env vars)
+# ==============================================================================
+configMap:
+  enabled: false
+  data: {}
+
+# ==============================================================================
+# Environment variables
+# ==============================================================================
+env:
+  GF_PATHS_DATA: "/var/lib/grafana"
+  GF_PATHS_LOGS: "/var/log/grafana"
+  GF_SERVER_HTTP_PORT: "3000"
+
+# Admin credentials mounted from a pre-created Secret.
+# Secret must have keys: admin-user, admin-password
+envFrom:
+  - secretRef:
+      name: grafana-secrets
+
+# ==============================================================================
+# Volumes / mounts
+# ==============================================================================
+volumes: []
+volumeMounts: []
+
+# ==============================================================================
+# Persistence
+# ==============================================================================
+persistence:
+  enabled: true
+  storageClass: ""
+  accessMode: ReadWriteOnce
+  size: "5Gi"
+  mountPath: "/var/lib/grafana"
+  existingClaim: ""
+  annotations: {}
+
+# ==============================================================================
+# Pod configuration
+# ==============================================================================
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  fsGroup: 472
+  runAsUser: 472
+  runAsGroup: 472
+
+securityContext: {}
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# ==============================================================================
+# Health probes
+# ==============================================================================
+livenessProbe:
+  httpGet:
+    path: /api/health
+    port: http
+  initialDelaySeconds: 30
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+readinessProbe:
+  httpGet:
+    path: /api/health
+    port: http
+  initialDelaySeconds: 10
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+# ==============================================================================
+# OTel collector — not used by Grafana
+# ==============================================================================
+otelCollector:
+  enabled: false

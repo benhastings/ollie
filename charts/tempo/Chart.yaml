@@ -1,0 +1,11 @@
+apiVersion: v2
+name: tempo
+description: Grafana Tempo distributed tracing backend — observability stack
+type: application
+version: 0.1.0
+appVersion: "2.4.1"
+
+dependencies:
+  - name: common
+    version: "0.1.0"
+    repository: "file://../../helm-templates/common"

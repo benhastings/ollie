@@ -1,0 +1,37 @@
+# cluster-configs/overrides/values-dev.yaml
+#
+# Environment-level overrides for the DEV cluster.
+# Applied on top of each app chart's values.yaml via ArgoCD valueFiles.
+#
+# Only set values here that differ from the app chart defaults.
+# DEV philosophy: smaller footprint, internal exporters only, staging TLS.
+
+global:
+  namespace: "observability-dev"
+
+replicaCount: 1
+
+resources:
+  requests:
+    cpu: "50m"
+    memory: "64Mi"
+  limits:
+    cpu: "250m"
+    memory: "256Mi"
+
+ingress:
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-staging
+
+# otel-collector: internal stack only in dev
+otelCollector:
+  exporters:
+    victoriametricsExternal:
+      enabled: false
+    awsCloudwatch:
+      enabled: false
+    awsAMP:
+      enabled: false
+    otlpGrpc:
+      enabled: false
