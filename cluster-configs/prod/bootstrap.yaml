@@ -1,0 +1,35 @@
+# cluster-configs/prod/bootstrap.yaml
+#
+# Apply this once to bootstrap the full prod observability stack:
+#
+#   kubectl apply -f bootstrap.yaml
+#
+# See cluster-configs/dev/bootstrap.yaml for full documentation.
+# Replace CHARTS_REPO_URL and VALUES_REPO_URL in values-prod.yaml first.
+
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: observability-prod
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: observability
+  sources:
+    - repoURL: CHARTS_REPO_URL
+      targetRevision: HEAD
+      path: cluster-configs/app-of-apps
+      helm:
+        valueFiles:
+          - $values/cluster-configs/overrides/values-prod.yaml
+    - repoURL: VALUES_REPO_URL
+      targetRevision: HEAD
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

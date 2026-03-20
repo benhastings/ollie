@@ -1,0 +1,43 @@
+# cluster-configs/app-of-apps/values.yaml
+#
+# Defaults for the app-of-apps chart.
+# Override everything here with values-dev.yaml or values-prod.yaml.
+
+# URL of the chart library repository (this repo).
+chartsRepoURL: ""
+
+# URL of the values/config repository (sysadmin's repo, or same as chartsRepoURL).
+valuesRepoURL: ""
+
+# Git ref to track for the chart source.
+targetRevision: HEAD
+
+# Kubernetes API server for the destination cluster.
+destinationServer: https://kubernetes.default.svc
+
+# Namespace where app resources will be deployed.
+# Should match global.namespace in the values file.
+destinationNamespace: observability
+
+# ArgoCD project name.
+project: observability
+
+# Short environment label used in Application metadata names, e.g. "dev", "prod".
+environment: ""
+
+# Path to the values file inside valuesRepoURL.
+# Each generated Application references this file via $values/<valuesFile>.
+# The same file that drives this chart also drives the child apps — it contains
+# both the applications list (read here) and global:/common: overrides (read by
+# each child app at deploy time).
+valuesFile: ""
+
+# List of applications to deploy.
+# Each entry generates one ArgoCD Application resource.
+# Required fields per entry:
+#   name        — must match a directory under cluster-nodes/
+# Optional fields:
+#   extraValues — inline Helm values merged on top of valueFiles (last wins)
+#                 useful for per-app settings that differ within an env,
+#                 e.g. ingress hostnames
+applications: []

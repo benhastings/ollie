@@ -1,0 +1,44 @@
+{{- range .Values.applications }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ .name }}-{{ $.Values.environment }}
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: observability-stack
+    environment: {{ $.Values.environment }}
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: {{ $.Values.project }}
+  sources:
+    # Source 1: the app chart from the chart library repo
+    - repoURL: {{ $.Values.chartsRepoURL }}
+      targetRevision: {{ $.Values.targetRevision }}
+      path: cluster-nodes/{{ .name }}
+      helm:
+        releaseName: {{ .name }}
+        valueFiles:
+          # $values resolves to the root of the valuesRepoURL source below.
+          # This file provides global: and common: overrides for the child app.
+          - $values/{{ $.Values.valuesFile }}
+        {{- with .extraValues }}
+        values: |
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+    # Source 2: the values/config repo — makes $values available above
+    - repoURL: {{ $.Values.valuesRepoURL }}
+      targetRevision: HEAD
+      ref: values
+  destination:
+    server: {{ $.Values.destinationServer }}
+    namespace: {{ $.Values.destinationNamespace }}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+{{- end }}

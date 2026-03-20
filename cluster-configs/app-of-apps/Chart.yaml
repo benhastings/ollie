@@ -1,0 +1,8 @@
+apiVersion: v2
+name: app-of-apps
+description: >
+  Generates one ArgoCD Application per entry in .Values.applications.
+  Deploy this chart with an env-specific values file (values-dev.yaml,
+  values-prod.yaml) to stand up the full observability stack in one shot.
+type: application
+version: 0.1.0

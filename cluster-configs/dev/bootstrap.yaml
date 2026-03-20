@@ -1,0 +1,51 @@
+# cluster-configs/dev/bootstrap.yaml
+#
+# Apply this once to bootstrap the full dev observability stack:
+#
+#   kubectl apply -f bootstrap.yaml
+#
+# ArgoCD will:
+#   1. Render the app-of-apps chart with values-dev.yaml
+#   2. Create one ArgoCD Application per entry in values-dev.yaml's `applications` list
+#   3. Reconcile each app and self-heal on drift
+#
+# Prerequisites:
+#   - ArgoCD >= 2.6 installed (multi-source support)
+#   - ArgoCD project "observability" exists (or edit spec.project)
+#   - CHARTS_REPO_URL and VALUES_REPO_URL replaced in values-dev.yaml
+#   - Required Secrets pre-created in observability-dev (see README)
+#   - helm dependency update run for each chart under cluster-nodes/
+#
+# To add or remove an app, edit values-dev.yaml's `applications` list and push.
+# To change any env setting, edit values-dev.yaml and push.
+# ArgoCD auto-reconciles — no need to re-apply this file.
+
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: observability-dev
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: observability
+  sources:
+    # The app-of-apps chart lives in the chart library repo
+    - repoURL: CHARTS_REPO_URL
+      targetRevision: HEAD
+      path: cluster-configs/app-of-apps
+      helm:
+        valueFiles:
+          - $values/cluster-configs/overrides/values-dev.yaml
+    # The values file is resolved from the values/config repo
+    - repoURL: VALUES_REPO_URL
+      targetRevision: HEAD
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    # Application resources (the child ArgoCD Applications) live in argocd namespace
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

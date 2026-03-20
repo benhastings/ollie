@@ -1,81 +1,94 @@
 # cluster-configs/overrides/values-dev.yaml
 #
-# Environment-level overrides for the DEV cluster.
-# This is the ONLY file you should edit for environment-specific changes.
+# Single source of truth for the DEV observability environment.
+# This file is consumed in two ways:
+#
+#   1. By the app-of-apps chart (cluster-configs/app-of-apps/) to generate
+#      one ArgoCD Application per entry in the `applications` list.
+#
+#   2. As a valueFile by each generated child Application, providing the
+#      global: and common: overrides that configure the app's common subchart.
+#
+# Helm ignores keys it doesn't know about, so having app-of-apps settings
+# (chartsRepoURL, applications, etc.) in the same file as child-app overrides
+# (global:, common:) is safe — each chart reads only what it uses.
 #
 # ============================================================
-# VALUES STRUCTURE
+# HOW TO MODIFY THIS FILE
 # ============================================================
 #
-# Two top-level keys are used:
+# Maps deep-merge recursively. Write only the keys you want to change.
+# Everything not listed here inherits from the app chart's values.yaml
+# (cluster-nodes/<app>/values.yaml) and ultimately from
+# helm-templates/common/values.yaml.
 #
-#   global:   — Helm's special "global" map. Flows to ALL charts
-#               (parent + subcharts) without any prefix. Use this for
-#               env-wide settings like namespace.
+# global.*    — Helm special: flows to ALL subcharts without prefix.
+#               Use for env-wide settings (namespace).
 #
-#   common:   — Passed to the "common" subchart inside each app chart.
-#               Use this for any setting that common's templates consume
-#               (resources, ingress, otelCollector, etc.).
+# common.*    — Targets the "common" subchart in each app chart.
+#               Use for everything templates consume (resources, ingress,
+#               otelCollector exporter flags, etc.).
 #
-# ============================================================
-# HOW HELM MERGES OVERRIDES
-# ============================================================
-#
-# Maps deep-merge recursively. Write ONLY the keys you want to change.
-# Everything else keeps its default from cluster-nodes/<app>/values.yaml
-# or helm-templates/common/values.yaml.
-#
-# Override a single deeply-nested key:
+# Deep key override example:
 #
 #   common:
 #     otelCollector:
 #       exporters:
 #         victoriametricsExternal:
-#           enabled: true        # only this one key changes
-#                                # endpoint/auth keep their app-chart defaults
+#           enabled: true      ← only this key changes; all siblings keep defaults
 #
-# Override the namespace for the whole env:
-#
-#   global:
-#     namespace: my-custom-namespace
-#
-# Override resource limits only (requests keep their defaults):
-#
-#   common:
-#     resources:
-#       limits:
-#         cpu: "500m"            # only cpu limit changes
-#
-# ⚠️  ARRAYS (lists) are REPLACED entirely, not merged.
-#     If you override a list (service.extraPorts, ingress.hosts,
-#     tolerations, envFrom, etc.) you must write the FULL desired list.
-#
-#     Wrong — drops all existing extraPorts, leaves only this one:
-#       common:
-#         service:
-#           extraPorts:
-#             - name: my-port
-#               port: 9999
-#               targetPort: 9999
-#
-#     Correct — repeat existing entries plus your addition:
-#       common:
-#         service:
-#           extraPorts:
-#             - name: native        # existing (from app chart defaults)
-#               port: 9000
-#               targetPort: 9000
-#             - name: my-port       # new
-#               port: 9999
-#               targetPort: 9999
+# ⚠️  Arrays (lists) are REPLACED entirely, not merged.
+#     When overriding a list value you must write the complete desired list.
 #
 # ============================================================
 
-# global.namespace flows to every chart without needing a "common:" prefix.
-global:
-  namespace: "observability-dev"
+# ------------------------------------------------------------
+# App-of-apps chart settings
+# Replace CHARTS_REPO_URL and VALUES_REPO_URL before applying.
+# ------------------------------------------------------------
+chartsRepoURL: CHARTS_REPO_URL
+valuesRepoURL: VALUES_REPO_URL
+targetRevision: HEAD
+destinationServer: https://kubernetes.default.svc
+destinationNamespace: observability-dev
+project: observability
+environment: dev
 
-# Everything else targets the common subchart.
+# Path to THIS file relative to the root of valuesRepoURL.
+# Used as valueFiles in each generated child Application.
+valuesFile: cluster-configs/overrides/values-dev.yaml
+
+# ------------------------------------------------------------
+# Applications to deploy
+# Add or remove entries to control which apps are deployed.
+# name must match a directory under cluster-nodes/.
+# extraValues are merged last (highest priority) for that app only.
+# ------------------------------------------------------------
+applications:
+  - name: grafana
+    extraValues:
+      ingress:
+        hosts:
+          - host: grafana.dev.example.com
+            paths:
+              - path: /
+                pathType: Prefix
+
+  - name: clickhouse
+
+  - name: victoriametrics
+
+  - name: tempo
+
+  - name: otel-collector
+
+# ------------------------------------------------------------
+# Environment overrides
+# Passed as valueFiles to every child Application above.
+# ------------------------------------------------------------
+global:
+  namespace: observability-dev
+
 common:
   replicaCount: 1
 
