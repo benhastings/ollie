@@ -1,0 +1,217 @@
+# cluster-configs/prod/app-of-apps.yaml
+#
+# Apply this file to your cluster to deploy the full observability stack to prod:
+#
+#   kubectl apply -f cluster-configs/prod/app-of-apps.yaml
+#
+# ArgoCD will reconcile all five Application resources and self-heal them.
+#
+# Prerequisites:
+#   - ArgoCD installed in the cluster
+#   - The "observability" ArgoCD project exists (or change spec.project below)
+#   - The target namespace exists:
+#       kubectl create namespace observability-prod
+#   - Required Secrets pre-created in observability-prod:
+#       grafana-secrets         — keys: admin-user, admin-password
+#       clickhouse-secrets      — keys: username, password
+#       clickhouse-otel-auth    — keys: username, password
+#       vm-external-auth        — key: token  (if victoriametricsExternal.enabled)
+#   - For AWS AMP: ServiceAccount annotated with IRSA role ARN
+#
+# IMPORTANT: Replace REPO_URL with the actual Git repository URL.
+
+---
+# Grafana
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: grafana-prod
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: observability-stack
+    environment: prod
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: observability
+
+  source:
+    repoURL: REPO_URL
+    targetRevision: HEAD
+    path: helm-templates/common
+    helm:
+      releaseName: grafana
+      valueFiles:
+        - ../../../cluster-nodes/grafana/values.yaml
+        - ../../../cluster-configs/prod/values-override.yaml
+      values: |
+        ingress:
+          hosts:
+            - host: grafana.prod.example.com
+              paths:
+                - path: /
+                  pathType: Prefix
+          tls:
+            - secretName: grafana-tls
+              hosts:
+                - grafana.prod.example.com
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability-prod
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+
+---
+# ClickHouse
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: clickhouse-prod
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: observability-stack
+    environment: prod
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: observability
+
+  source:
+    repoURL: REPO_URL
+    targetRevision: HEAD
+    path: helm-templates/common
+    helm:
+      releaseName: clickhouse
+      valueFiles:
+        - ../../../cluster-nodes/clickhouse/values.yaml
+        - ../../../cluster-configs/prod/values-override.yaml
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability-prod
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+
+---
+# VictoriaMetrics
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: victoriametrics-prod
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: observability-stack
+    environment: prod
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: observability
+
+  source:
+    repoURL: REPO_URL
+    targetRevision: HEAD
+    path: helm-templates/common
+    helm:
+      releaseName: victoriametrics
+      valueFiles:
+        - ../../../cluster-nodes/victoriametrics/values.yaml
+        - ../../../cluster-configs/prod/values-override.yaml
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability-prod
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+
+---
+# Tempo
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tempo-prod
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: observability-stack
+    environment: prod
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: observability
+
+  source:
+    repoURL: REPO_URL
+    targetRevision: HEAD
+    path: helm-templates/common
+    helm:
+      releaseName: tempo
+      valueFiles:
+        - ../../../cluster-nodes/tempo/values.yaml
+        - ../../../cluster-configs/prod/values-override.yaml
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability-prod
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+
+---
+# OpenTelemetry Collector
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: otel-collector-prod
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: observability-stack
+    environment: prod
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: observability
+
+  source:
+    repoURL: REPO_URL
+    targetRevision: HEAD
+    path: helm-templates/common
+    helm:
+      releaseName: otel-collector
+      valueFiles:
+        - ../../../cluster-nodes/otel-collector/values.yaml
+        - ../../../cluster-configs/prod/values-override.yaml
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability-prod
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
