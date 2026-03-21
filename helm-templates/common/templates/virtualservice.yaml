@@ -1,4 +1,4 @@
-{{- if .Values.istio.virtualService.enabled }}
+{{- if and .Values.istio.virtualService.enabled .Values.istio.virtualService.hosts }}
 apiVersion: networking.istio.io/v1beta1
 kind: VirtualService
 metadata:
@@ -9,8 +9,10 @@ metadata:
 spec:
   hosts:
     {{- toYaml .Values.istio.virtualService.hosts | nindent 4 }}
+  {{- if .Values.istio.virtualService.gateway }}
   gateways:
     - {{ .Values.istio.virtualService.gateway }}
+  {{- end }}
   http:
     {{- if .Values.istio.virtualService.http }}
     {{- toYaml .Values.istio.virtualService.http | nindent 4 }}
