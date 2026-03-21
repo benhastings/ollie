@@ -11,6 +11,11 @@ dry-run/
 # package.json and package-lock.json are committed — node_modules are not.
 node_modules/
 
+# ── Nix ──────────────────────────────────────────────────────────────────────
+
+# direnv cache — flake.nix and flake.lock are committed, .direnv is not.
+.direnv/
+
 # ── OS / Editor ───────────────────────────────────────────────────────────────
 
 .DS_Store

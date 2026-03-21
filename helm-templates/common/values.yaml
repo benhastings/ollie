@@ -349,7 +349,6 @@ otelCollector:
   # Enabled exporters are automatically wired into the appropriate pipeline.
   # ---------------------------------------------------------------------------
   exporters:
-
     # Internal VictoriaMetrics — metrics (remoteWrite)
     victoriametrics:
       enabled: true
@@ -426,7 +425,7 @@ otelCollector:
       processors:
         - memory_limiter
         - batch
-      exporters: []   # auto-populated when empty
+      exporters: [] # auto-populated when empty
 
     traces:
       receivers:
@@ -434,7 +433,7 @@ otelCollector:
       processors:
         - memory_limiter
         - batch
-      exporters: []   # auto-populated when empty
+      exporters: [] # auto-populated when empty
 
     logs:
       receivers:
@@ -442,4 +441,4 @@ otelCollector:
       processors:
         - memory_limiter
         - batch
-      exporters: []   # auto-populated when empty
+      exporters: [] # auto-populated when empty
