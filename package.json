@@ -1,0 +1,11 @@
+{
+  "name": "kickflip",
+  "private": true,
+  "scripts": {
+    "fmt": "prettier --write \"cluster-nodes/**/values.yaml\" \"cluster-nodes/**/Chart.yaml\" \"helm-templates/**/values.yaml\" \"helm-templates/**/Chart.yaml\" \"cluster-configs/**/*.yaml\"",
+    "fmt:check": "prettier --check \"cluster-nodes/**/values.yaml\" \"cluster-nodes/**/Chart.yaml\" \"helm-templates/**/values.yaml\" \"helm-templates/**/Chart.yaml\" \"cluster-configs/**/*.yaml\""
+  },
+  "devDependencies": {
+    "prettier": "^3.0.0"
+  }
+}

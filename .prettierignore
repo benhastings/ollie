@@ -1,0 +1,11 @@
+# Helm template files contain Go template syntax ({{ }}) that is not valid
+# YAML. Prettier will error on these — helm lint covers them instead.
+**/templates/**
+
+# Helm dependency tarballs (gitignored, but exclude in case they appear locally)
+**/charts/**
+
+# Generated dry-run output
+dry-run/
+
+node_modules/

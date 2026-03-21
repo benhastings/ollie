@@ -1,0 +1,9 @@
+overrides:
+  - files: ["*.yaml", "*.yml"]
+    options:
+      tabWidth: 2
+      singleQuote: false
+      # Allow long lines — YAML values (endpoints, ARNs, etc.) shouldn't be wrapped.
+      printWidth: 120
+      # Preserve prose in comments and multi-line strings.
+      proseWrap: preserve

@@ -1,0 +1,140 @@
+# .gitlab-ci.yml
+#
+# CI pipeline for the observability Helm chart suite.
+#
+# Stages:
+#   format   — prettier (plain YAML) + yamllint (plain YAML)
+#   lint     — helm lint for all charts
+#   validate — kubeconform on rendered Helm output
+
+stages:
+  - format
+  - lint
+  - validate
+
+variables:
+  KUBECONFORM_VERSION: "0.6.7"
+  # datreeio CRDs catalog covers Istio, ArgoCD, cert-manager, and many others.
+  # kubeconform substitutes .Group, .ResourceKind, .ResourceAPIVersion at runtime.
+  CRD_CATALOG_URL: "https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
+
+# ── Format ───────────────────────────────────────────────────────────────────
+
+format:prettier:
+  stage: format
+  image: node:20-alpine
+  script:
+    - npm install --global prettier@3
+    # Only check plain YAML (values, Chart.yaml, overrides, bootstrap manifests).
+    # Helm template files (templates/**) contain Go template syntax that is not
+    # valid YAML and are excluded via .prettierignore.
+    - prettier --check
+        "cluster-nodes/**/values.yaml"
+        "cluster-nodes/**/Chart.yaml"
+        "helm-templates/**/values.yaml"
+        "helm-templates/**/Chart.yaml"
+        "cluster-configs/**/*.yaml"
+
+format:yamllint:
+  stage: format
+  image: pipelinecomponents/yamllint:latest
+  script:
+    # Same exclusion rationale as prettier — skip templates/ dirs.
+    - yamllint -c .yamllint.yaml
+        cluster-nodes/*/values.yaml
+        cluster-nodes/*/Chart.yaml
+        helm-templates/common/values.yaml
+        helm-templates/common/Chart.yaml
+        cluster-configs/
+
+# ── Lint ─────────────────────────────────────────────────────────────────────
+
+lint:helm:
+  stage: lint
+  image: alpine/helm:3.16.3
+  script:
+    # Resolve local file:// dependency (helm-templates/common) for each app chart.
+    - |
+      for chart in cluster-nodes/*/; do
+        helm dependency update "$chart"
+      done
+    # Lint each app chart with dev values to exercise conditional template paths.
+    - |
+      failed=0
+      for chart in cluster-nodes/*/; do
+        echo "--- helm lint: $chart ---"
+        helm lint --strict "$chart" \
+          -f cluster-configs/overrides/values-dev.yaml || failed=1
+      done
+      exit $failed
+    # Lint the app-of-apps chart with each env values file.
+    - helm lint --strict cluster-configs/app-of-apps/
+        -f cluster-configs/overrides/values-dev.yaml
+    - helm lint --strict cluster-configs/app-of-apps/
+        -f cluster-configs/overrides/values-prod.yaml
+
+# ── Validate ─────────────────────────────────────────────────────────────────
+
+validate:kubeconform:
+  stage: validate
+  image: alpine/helm:3.16.3
+  before_script:
+    - apk add --no-cache curl
+    - |
+      curl -sSL \
+        "https://github.com/yannh/kubeconform/releases/download/v${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+        | tar xz -C /usr/local/bin kubeconform
+    # Build dependency tarballs (gitignored, must be regenerated in CI).
+    - |
+      for chart in cluster-nodes/*/; do
+        helm dependency update "$chart"
+      done
+  script:
+    - |
+      # Schema locations:
+      #   1. default   — standard Kubernetes built-ins
+      #   2. CRD catalog — Istio, ArgoCD, cert-manager, etc.
+      #
+      # -ignore-missing-schemas: skip rather than fail for CRDs not yet in catalog
+      # -strict: reject unknown fields in schemas that ARE found
+      # -summary: print pass/fail counts per manifest
+      SCHEMA_ARGS=(
+        -schema-location default
+        -schema-location "${CRD_CATALOG_URL}"
+        -ignore-missing-schemas
+        -strict
+        -summary
+      )
+
+      failed=0
+
+      echo "====== App charts — dev values ======"
+      for chart in cluster-nodes/*/; do
+        name=$(basename "$chart")
+        echo "--- $name ---"
+        helm template "$name" "$chart" \
+          -f cluster-configs/overrides/values-dev.yaml \
+          | kubeconform "${SCHEMA_ARGS[@]}" || failed=1
+      done
+
+      echo "====== App charts — prod values ======"
+      for chart in cluster-nodes/*/; do
+        name=$(basename "$chart")
+        echo "--- $name ---"
+        helm template "$name" "$chart" \
+          -f cluster-configs/overrides/values-prod.yaml \
+          | kubeconform "${SCHEMA_ARGS[@]}" || failed=1
+      done
+
+      echo "====== App-of-apps (generates ArgoCD Applications) ======"
+      echo "--- dev ---"
+      helm template observability-dev cluster-configs/app-of-apps/ \
+        -f cluster-configs/overrides/values-dev.yaml \
+        | kubeconform "${SCHEMA_ARGS[@]}" || failed=1
+
+      echo "--- prod ---"
+      helm template observability-prod cluster-configs/app-of-apps/ \
+        -f cluster-configs/overrides/values-prod.yaml \
+        | kubeconform "${SCHEMA_ARGS[@]}" || failed=1
+
+      exit $failed

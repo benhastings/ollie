@@ -1,0 +1,25 @@
+extends: default
+
+rules:
+  # Allow longer lines — endpoints, ARNs, and inline comments can be verbose.
+  line-length:
+    max: 120
+    level: warning
+
+  # Only allow lowercase true/false, not yes/no/on/off.
+  truthy:
+    allowed-values: ["true", "false"]
+    check-keys: false
+
+  # Allow a single space after # in comments (default requires one, we keep it).
+  comments:
+    min-spaces-from-content: 1
+
+  # Helm values files use empty map values as placeholders (e.g. "- name: clickhouse").
+  # yamllint's empty-values rule would flag "key: " patterns.
+  empty-values:
+    forbid-in-block-mappings: false
+    forbid-in-flow-mappings: true
+
+  # Allow multiple documents in a single file (--- separator).
+  document-start: disable

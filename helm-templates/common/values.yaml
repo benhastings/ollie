@@ -260,7 +260,7 @@ istio:
   # Requires Istio CRDs to be installed in the cluster.
   # The referenced Gateway must be pre-created (or managed by a shared chart).
   virtualService:
-    enabled: false
+    enabled: true
 
     # Name of the Gateway resource to attach to, in the format
     # "<namespace>/<name>" or just "<name>" for same-namespace gateways.

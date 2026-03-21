@@ -1,0 +1,148 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+env:
+  KUBECONFORM_VERSION: "0.6.7"
+  CRD_CATALOG_URL: "https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
+
+jobs:
+  # ── Format ──────────────────────────────────────────────────────────────────
+
+  prettier:
+    name: "format: prettier"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - run: npm ci
+      - run: npm run fmt:check
+
+  yamllint:
+    name: "format: yamllint"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install yamllint
+      - run: |
+          yamllint -c .yamllint.yaml \
+            cluster-nodes/*/values.yaml \
+            cluster-nodes/*/Chart.yaml \
+            helm-templates/common/values.yaml \
+            helm-templates/common/Chart.yaml \
+            cluster-configs/
+
+  # ── Lint ────────────────────────────────────────────────────────────────────
+
+  helm-lint:
+    name: "lint: helm"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: "3.16.3"
+      - name: helm dependency update
+        run: |
+          for chart in cluster-nodes/*/; do
+            helm dependency update "$chart"
+          done
+      - name: helm lint — app charts (dev)
+        run: |
+          failed=0
+          for chart in cluster-nodes/*/; do
+            echo "--- $(basename $chart) ---"
+            helm lint --strict "$chart" \
+              -f cluster-configs/overrides/values-dev.yaml || failed=1
+          done
+          exit $failed
+      - name: helm lint — app-of-apps (dev)
+        run: |
+          helm lint --strict cluster-configs/app-of-apps/ \
+            -f cluster-configs/overrides/values-dev.yaml
+      - name: helm lint — app-of-apps (prod)
+        run: |
+          helm lint --strict cluster-configs/app-of-apps/ \
+            -f cluster-configs/overrides/values-prod.yaml
+
+  # ── Validate ────────────────────────────────────────────────────────────────
+
+  kubeconform:
+    name: "validate: kubeconform"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: "3.16.3"
+      - name: install kubeconform
+        run: |
+          curl -sSL \
+            "https://github.com/yannh/kubeconform/releases/download/v${{ env.KUBECONFORM_VERSION }}/kubeconform-linux-amd64.tar.gz" \
+            | tar xz -C /usr/local/bin kubeconform
+      - name: helm dependency update
+        run: |
+          for chart in cluster-nodes/*/; do
+            helm dependency update "$chart"
+          done
+      - name: kubeconform — app charts (dev)
+        run: |
+          failed=0
+          for chart in cluster-nodes/*/; do
+            name=$(basename "$chart")
+            echo "--- $name ---"
+            helm template "$name" "$chart" \
+              -f cluster-configs/overrides/values-dev.yaml \
+              | kubeconform \
+                  -schema-location default \
+                  -schema-location '${{ env.CRD_CATALOG_URL }}' \
+                  -ignore-missing-schemas \
+                  -strict \
+                  -summary || failed=1
+          done
+          exit $failed
+      - name: kubeconform — app charts (prod)
+        run: |
+          failed=0
+          for chart in cluster-nodes/*/; do
+            name=$(basename "$chart")
+            echo "--- $name ---"
+            helm template "$name" "$chart" \
+              -f cluster-configs/overrides/values-prod.yaml \
+              | kubeconform \
+                  -schema-location default \
+                  -schema-location '${{ env.CRD_CATALOG_URL }}' \
+                  -ignore-missing-schemas \
+                  -strict \
+                  -summary || failed=1
+          done
+          exit $failed
+      - name: kubeconform — app-of-apps (dev)
+        run: |
+          helm template observability-dev cluster-configs/app-of-apps/ \
+            -f cluster-configs/overrides/values-dev.yaml \
+            | kubeconform \
+                -schema-location default \
+                -schema-location '${{ env.CRD_CATALOG_URL }}' \
+                -ignore-missing-schemas \
+                -strict \
+                -summary
+      - name: kubeconform — app-of-apps (prod)
+        run: |
+          helm template observability-prod cluster-configs/app-of-apps/ \
+            -f cluster-configs/overrides/values-prod.yaml \
+            | kubeconform \
+                -schema-location default \
+                -schema-location '${{ env.CRD_CATALOG_URL }}' \
+                -ignore-missing-schemas \
+                -strict \
+                -summary
