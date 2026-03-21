@@ -253,6 +253,54 @@ readinessProbe: {}
 # failureThreshold: 3
 
 # ==============================================================================
+# Istio
+# ==============================================================================
+istio:
+  # Enable VirtualService and (optionally) DestinationRule for this app.
+  # Requires Istio CRDs to be installed in the cluster.
+  # The referenced Gateway must be pre-created (or managed by a shared chart).
+  virtualService:
+    enabled: false
+
+    # Name of the Gateway resource to attach to, in the format
+    # "<namespace>/<name>" or just "<name>" for same-namespace gateways.
+    # Example: "istio-system/shared-gateway"
+    gateway: ""
+
+    # Hostnames the VirtualService matches (same as ingress.hosts[*].host).
+    hosts: []
+    # - grafana.prod.example.com
+
+    # HTTP routing rules. When empty, a single catch-all route to the
+    # Service on service.port is generated automatically.
+    http: []
+    # Explicit override example:
+    # - match:
+    #     - uri:
+    #         prefix: /
+    #   route:
+    #     - destination:
+    #         host: grafana
+    #         port:
+    #           number: 3000
+    #   timeout: 30s
+    #   retries:
+    #     attempts: 3
+    #     perTryTimeout: 10s
+
+  # DestinationRule — controls load balancing, connection pool, and mTLS mode.
+  # Leave enabled: false to rely on mesh-wide mTLS defaults (recommended).
+  destinationRule:
+    enabled: false
+
+    # trafficPolicy applied to all traffic to this service.
+    trafficPolicy: {}
+    # Example — enforce STRICT mTLS for a specific service:
+    # trafficPolicy:
+    #   tls:
+    #     mode: ISTIO_MUTUAL
+
+# ==============================================================================
 # OpenTelemetry Collector configuration
 #
 # Only relevant when deploying the otel-collector application.

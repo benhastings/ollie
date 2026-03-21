@@ -1,0 +1,44 @@
+# cluster-configs/istio/gateway.yaml
+#
+# Shared Istio Gateway — apply this once per cluster before deploying the stack.
+# All VirtualServices in values-prod.yaml reference "istio-system/shared-gateway".
+#
+# Apply with:
+#   kubectl apply -f cluster-configs/istio/gateway.yaml
+#
+# Or manage it as an ArgoCD Application pointing at this directory.
+#
+# The selector must match your Istio IngressGateway pod labels.
+# Default Istio install uses: istio: ingressgateway
+---
+apiVersion: networking.istio.io/v1beta1
+kind: Gateway
+metadata:
+  name: shared-gateway
+  namespace: istio-system
+spec:
+  selector:
+    istio: ingressgateway
+  servers:
+    - port:
+        number: 443
+        name: https
+        protocol: HTTPS
+      tls:
+        mode: SIMPLE
+        # cert-manager or external-secrets should populate these secrets.
+        # Each host's TLS secret is referenced in the VirtualService's Ingress TLS
+        # block; here we use a wildcard to cover all subdomains.
+        # Replace with your actual wildcard cert secret name.
+        credentialName: wildcard-tls
+      hosts:
+        - "*.prod.example.com"
+    - port:
+        number: 80
+        name: http
+        protocol: HTTP
+      # Redirect all plain HTTP to HTTPS.
+      tls:
+        httpsRedirect: true
+      hosts:
+        - "*.prod.example.com"

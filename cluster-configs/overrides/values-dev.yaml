@@ -67,12 +67,15 @@ valuesFile: cluster-configs/overrides/values-dev.yaml
 applications:
   - name: grafana
     extraValues:
-      ingress:
-        hosts:
-          - host: grafana.dev.example.com
-            paths:
-              - path: /
-                pathType: Prefix
+      # extraValues are merged into the grafana chart's values space.
+      # All overrides targeting the common subchart must be nested under "common:".
+      common:
+        ingress:
+          hosts:
+            - host: grafana.dev.example.com
+              paths:
+                - path: /
+                  pathType: Prefix
 
   - name: clickhouse
 

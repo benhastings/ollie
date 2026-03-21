@@ -23,14 +23,22 @@ valuesFile: cluster-configs/overrides/values-prod.yaml
 applications:
   - name: grafana
     extraValues:
-      ingress:
-        hosts:
-          - host: grafana.prod.example.com
-            paths:
-              - path: /
-                pathType: Prefix
-        tls:
-          - secretName: grafana-tls
+      # extraValues are merged into the grafana chart's values space.
+      # All overrides targeting the common subchart must be nested under "common:".
+      common:
+        ingress:
+          hosts:
+            - host: grafana.prod.example.com
+              paths:
+                - path: /
+                  pathType: Prefix
+          tls:
+            - secretName: grafana-tls
+              hosts:
+                - grafana.prod.example.com
+        # Istio VirtualService hosts for Grafana — inherits gateway from common.istio above.
+        istio:
+          virtualService:
             hosts:
               - grafana.prod.example.com
 
@@ -90,3 +98,11 @@ common:
 
       otlpGrpc:
         enabled: false
+
+  # Istio — enable VirtualServices for all externally-exposed apps.
+  # The gateway must be pre-created; see cluster-configs/istio/ for an example.
+  # Per-app hosts are set via extraValues in the applications list above.
+  istio:
+    virtualService:
+      enabled: true
+      gateway: "istio-system/shared-gateway"
