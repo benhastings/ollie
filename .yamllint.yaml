@@ -1,5 +1,10 @@
 extends: default
 
+# Helm template files contain Go template syntax ({{ }}) that is not valid YAML.
+# helm lint covers these — yamllint should skip them entirely.
+ignore: |
+  **/templates/**
+
 rules:
   # Allow longer lines — endpoints, ARNs, and inline comments can be verbose.
   line-length:
