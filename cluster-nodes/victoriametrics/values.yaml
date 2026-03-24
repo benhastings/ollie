@@ -7,7 +7,7 @@
 common:
   image:
     repository: victoriametrics/victoria-metrics
-    tag: "v1.100.0"
+    tag: "v1.138.0"
 
   service:
     port: 8428
@@ -45,5 +45,11 @@ common:
     failureThreshold: 3
 
   env:
-    VM_retentionPeriod: "3"
+    VM_retentionPeriod: "13"
     VM_storageDataPath: "/storage"
+
+# Not sure where this goes - maybe above/env - but this is supposed to be simpler by `passing in cmd args`
+# args:
+#   - -storageDataPath=/storage
+#   - -retentionPeriod=13
+#   - -downsampling.period=30d:5m,90d:1h

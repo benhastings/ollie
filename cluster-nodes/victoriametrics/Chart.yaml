@@ -3,7 +3,7 @@ name: victoriametrics
 description: VictoriaMetrics metrics storage and query — observability stack
 type: application
 version: 0.1.0
-appVersion: "v1.100.0"
+appVersion: "v1.138.0"
 
 dependencies:
   - name: common

@@ -3,7 +3,7 @@ name: tempo
 description: Grafana Tempo distributed tracing backend — observability stack
 type: application
 version: 0.1.0
-appVersion: "2.4.1"
+appVersion: "2.10.3"
 
 dependencies:
   - name: common

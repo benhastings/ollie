@@ -3,7 +3,7 @@ name: otel-collector
 description: OpenTelemetry Collector telemetry ingestion and routing — observability stack
 type: application
 version: 0.1.0
-appVersion: "0.100.0"
+appVersion: "0.148.0"
 
 dependencies:
   - name: common
