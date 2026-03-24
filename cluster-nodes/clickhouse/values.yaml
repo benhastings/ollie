@@ -10,7 +10,7 @@
 common:
   image:
     repository: clickhouse/clickhouse-server
-    tag: "24.3"
+    tag: "26.2.4"
 
   service:
     port: 8123
@@ -58,3 +58,7 @@ common:
 
   podSecurityContext:
     fsGroup: 101
+  
+  # possibly wrong, but needed to expose prom metrics from CH
+  # clickhouse.metrics.serviceMonitor.enabled: true
+
