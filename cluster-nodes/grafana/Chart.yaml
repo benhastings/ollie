@@ -3,7 +3,7 @@ name: grafana
 description: Grafana dashboards and visualization — observability stack
 type: application
 version: 0.1.0
-appVersion: "10.4.2"
+appVersion: "12.4.1"
 
 dependencies:
   - name: common
