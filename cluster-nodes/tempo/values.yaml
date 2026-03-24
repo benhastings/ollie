@@ -10,7 +10,7 @@
 common:
   image:
     repository: grafana/tempo
-    tag: "2.4.1"
+    tag: "2.10.3"
 
   service:
     port: 3200
@@ -59,6 +59,27 @@ common:
               path: /var/tempo/blocks
             wal:
               path: /var/tempo/wal
+        # -- To be validated... eventually deprecated for Otel-collector functionality      
+        metrics_generator:
+          processor:
+            span_metrics: #
+              dimensions: [http.method, http.status_code]
+            service_graphs:
+              dimensions: [http.method]
+            local_blocks:
+              flush_to_storage: true #
+          storage:
+            remote_write:
+              - url: "http://victoriametrics:8428/api/v1/write"
+                send_exemplars: false
+
+        overrides:
+          defaults:
+            metrics_generator:
+              processors: [service-graphs, span-metrics, local-blocks] #
+
+
+        
 
   resources:
     requests:
