@@ -15,7 +15,7 @@
 common:
   image:
     repository: otel/opentelemetry-collector-contrib
-    tag: "0.100.0"
+    tag: "0.148.0"
 
   service:
     port: 4317
@@ -70,37 +70,31 @@ common:
     processors:
       batch:
         timeout: 10s
-        send_batch_size: 1024
+        send_batch_size: 10000
+        send_batch_max_size: 20000
       memory_limiter:
         check_interval: 1s
-        limit_mib: 512
-        spike_limit_mib: 128
+        limit_mib: 1024
+        spike_limit_mib: 256
+      
+      ## - We need to build in some of thes like default attributes pulled from env vars, k8sattribute processor, etc...
+      # add useful resource attributes
+      # resource:
+      #   attributes:
+      #     - key: environment
+      #       value: prod
+      #       action: upsert  
 
     exporters:
       victoriametrics:
         enabled: true
         endpoint: "http://victoriametrics:8428/api/v1/write"
-      victoriametricsExternal:
-        enabled: false
-        endpoint: ""
-        auth:
-          bearerTokenSecretRef: "vm-external-auth"
       awsCloudwatch:
         enabled: false
         region: "us-east-1"
         namespace: "observability"
         log_group_name: "/observability/logs"
         log_stream_name: "otel-stream"
-      awsAMP:
-        enabled: false
-        endpoint: ""
-        region: "us-east-1"
-      otlpGrpc:
-        enabled: false
-        endpoint: ""
-        tls:
-          insecure: true
-        authSecretRef: ""
       tempo:
         enabled: true
         endpoint: "http://tempo:4317"
@@ -110,19 +104,37 @@ common:
         enabled: true
         endpoint: "http://clickhouse:8123"
         database: "otel"
-        logs_table_name: "otel_logs"
         authSecretRef: "clickhouse-otel-auth"
+
+        # Table name config
+        traces_table_name: "otel_traces"
+        logs_table_name: "otel_logs"
+        metrics_table_name: "otel_metrics"
+
+        # Connection pool for high throughput
+        connection_params:
+          max_open_conns: 10
+          max_idle_conns: 5
+          conn_max_lifetime: 10m
+
+        # Retry config
+        retry_on_failure:
+          enabled: true
+          initial_interval: 5s
+          max_interval: 30s
+          max_elapsed_time: 300s
+
 
     pipelines:
       metrics:
         receivers: [otlp]
         processors: [memory_limiter, batch]
-        exporters: []
+        exporters: [victoriametrics, clickhouse]
       traces:
         receivers: [otlp]
         processors: [memory_limiter, batch]
-        exporters: []
+        exporters: [clickhouse, tempo]
       logs:
         receivers: [otlp]
         processors: [memory_limiter, batch]
-        exporters: []
+        exporters: [clickhouse]

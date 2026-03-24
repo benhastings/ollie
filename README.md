@@ -9,7 +9,7 @@ separately git-tracked cluster config repositories.
 | App | Role | Default Port |
 |-----|------|-------------|
 | **Grafana** | Dashboards and visualization | 3000 |
-| **ClickHouse** | Long-term log/event storage | 8123 |
+| **ClickHouse** | Long-term log/event/distributed tracing storage | 8123 |
 | **VictoriaMetrics** | Metrics storage and query (remoteWrite) | 8428 |
 | **Tempo** | Distributed tracing backend | 3200 |
 | **otel-collector** | Telemetry ingestion and fan-out routing | 4317 |
